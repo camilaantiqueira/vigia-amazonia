@@ -1,0 +1,2 @@
+Coloque aqui o amazonia_legal.geojson (limite oficial do IBGE, EPSG:4326, simplificado).
+Veja as instruções em ../limites.py.

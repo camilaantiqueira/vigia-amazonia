@@ -1,0 +1,47 @@
+# --- Segredos: NUNCA vão para o repositório ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*-credentials.json
+service-account*.json
+.wrangler/
+.dev.vars
+
+# --- Dados baixados e gerados (ficam no R2, não no Git) ---
+data/
+saida/
+*.pmtiles
+*.parquet
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.zip
+!pipelines/common/dados/*.geojson
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Node / site ---
+node_modules/
+site/dist/
+site/.vite/
+npm-debug.log*
+
+# --- Sistema e editores ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
