@@ -7,7 +7,8 @@ Situação de cada camada. Atualize esta tabela quando uma camada sair do exempl
 | Focos de calor | INPE, Programa Queimadas | CSV a cada 10 min em dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/ | 30 min | Pipeline pronto (`pipelines/fogo`) |
 | Focos de calor | NASA FIRMS | API com chave gratuita | 30 min | A fazer |
 | Alertas de desmatamento | INPE, DETER (TerraBrasilis) | WFS / download | Diária | A fazer |
-| Embargos e autorizações | Ibama (dados abertos, SISCOM) | CSV / shapefile / WFS | Diária | A fazer |
+| Áreas embargadas | Ibama, plataforma Pamgia (`01_Publicacoes_Bases/adm_embargos_ibama_a`, ArcGIS REST) | GeoJSON paginado (2.000 por pedido), só no recorte; **sem nome, CPF/CNPJ, nome do imóvel nem textos livres** | Diária no Ibama; semanal aqui | Pronto. Cruzado com CAR (informativo) e incêndios (fogo em área embargada grave = prioridade máxima) |
+| Embargos do ICMBio, assentamentos do Incra, SIGEF, áreas não destinadas | Pamgia (mesma pasta) | ArcGIS REST | Variável | A fazer |
 | Alertas não oficiais | Global Forest Watch (GLAD, RADD) | API | Semanal | A fazer |
 | Terras indígenas | Funai | GeoServer (SHAPE-ZIP) | Mensal | Pipeline pronto (`pipelines/territorios`) |
 | Unidades de conservação | MMA, CNUC | Shapefile (versão 2025_08; a de 2026_03 só está no SharePoint) | Mensal | Pipeline pronto |
