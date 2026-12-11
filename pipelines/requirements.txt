@@ -1,3 +1,7 @@
 requests==2.32.3
 boto3==1.35.99
+geopandas==1.0.1
+pyogrio==0.10.0
+shapely==2.0.6
 pytest==8.3.4
+truststore>=0.9

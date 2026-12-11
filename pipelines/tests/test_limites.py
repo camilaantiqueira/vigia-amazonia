@@ -1,5 +1,11 @@
 from common import limites
-from common.limites import _no_poligono, na_amazonia_legal
+from common.limites import _no_poligono, no_recorte
+
+MANAUS = (-60.0, -3.1)
+FORTALEZA = (-38.5, -3.7)
+SALVADOR = (-38.5, -12.97)
+SAO_PAULO = (-46.6, -23.5)
+PORTO_ALEGRE = (-51.2, -30.0)
 
 
 def test_poligono_com_buraco():
@@ -9,9 +15,23 @@ def test_poligono_com_buraco():
     assert not _no_poligono(11, 5, quadrado)
 
 
-def test_retangulo_quando_sem_arquivo(monkeypatch, tmp_path):
+def test_padrao_norte_nordeste(monkeypatch):
+    monkeypatch.delenv("RECORTE", raising=False)
+    assert no_recorte(*MANAUS)
+    assert no_recorte(*FORTALEZA)
+    assert no_recorte(*SALVADOR)
+    assert not no_recorte(*SAO_PAULO)
+
+
+def test_amazonia_legal_sem_arquivo(monkeypatch, tmp_path):
+    monkeypatch.setenv("RECORTE", "amazonia_legal")
     monkeypatch.setattr(limites, "ARQUIVO", tmp_path / "nao-existe.geojson")
-    limites._poligonos.cache_clear()
-    assert na_amazonia_legal(-60.0, -3.1)  # Manaus
-    assert not na_amazonia_legal(-46.6, -23.5)  # São Paulo
-    limites._poligonos.cache_clear()
+    limites._poligonos_amazonia.cache_clear()
+    assert no_recorte(*MANAUS)
+    assert not no_recorte(*FORTALEZA)
+    limites._poligonos_amazonia.cache_clear()
+
+
+def test_brasil(monkeypatch):
+    monkeypatch.setenv("RECORTE", "brasil")
+    assert no_recorte(*PORTO_ALEGRE)

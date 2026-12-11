@@ -22,6 +22,7 @@ site/              front-end (React + MapLibre); site/prototipo/ tem o protótip
 pipelines/
   common/          funções comuns: envio ao R2, limite da Amazônia Legal, datas
   fogo/            focos de calor (INPE; NASA FIRMS em seguida)
+  territorios/     terras indígenas, unidades de conservação, florestas públicas e CAR
   tests/           testes automáticos dos pipelines
 infra/             comandos para criar os jobs e os agendamentos no Google Cloud
 docs/              fontes de dados e decisões do projeto
@@ -37,6 +38,7 @@ cd pipelines
 python -m venv .venv && source .venv/bin/activate   # no Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m fogo.main           # grava em saida/ (ou no R2, se SAIDA_LOCAL estiver vazio)
+python -m territorios.main    # terras, UCs, florestas públicas e CAR (veja pipelines/territorios/main.py)
 python -m pytest              # roda os testes
 ```
 

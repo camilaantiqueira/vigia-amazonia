@@ -1,4 +1,4 @@
-"""Focos de calor do INPE na Amazônia Legal, das últimas 48 horas.
+"""Focos de calor do INPE no Norte, Nordeste e arredores, das últimas 48 horas.
 
 Fonte: arquivos CSV que o Programa Queimadas do INPE publica a cada 10 minutos em
 https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/
@@ -7,9 +7,10 @@ https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/
 A cada execução (agendada a cada 30 minutos):
   1. lê o estado anterior (quais arquivos já foram processados) e o GeoJSON atual;
   2. baixa só os arquivos novos das últimas 48 horas;
-  3. mantém os focos dentro da Amazônia Legal;
+  3. mantém os focos dentro da área de recorte (variável RECORTE; veja common/limites.py);
   4. junta, remove duplicados e descarta o que tiver mais de 48 horas;
-  5. publica fogo/focos_48h.geojson, fogo/status.json e fogo/estado.json.
+  5. publica fogo/focos_48h.geojson, fogo/status.json e fogo/estado.json;
+  6. agrupa os focos em incêndios com nota de gravidade (veja incendios/main.py).
 
 Rodar: na pasta pipelines/, `python -m fogo.main`
 """
@@ -23,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from common.armazenamento import Armazenamento
 from common.config import ler_config
-from common.limites import na_amazonia_legal, usando_poligono_oficial
+from common.limites import descricao_recorte, no_recorte
 
 URL_BASE = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/"
 JANELA = timedelta(hours=48)
@@ -120,8 +121,7 @@ def executar(agora: datetime | None = None) -> dict:
     arm = Armazenamento(cfg)
     http = _sessao()
 
-    if not usando_poligono_oficial():
-        log.warning("Sem o polígono oficial da Amazônia Legal: usando um retângulo aproximado (só para testes).")
+    log.info("Recorte: %s", descricao_recorte())
 
     estado = arm.ler_json(CHAVE_ESTADO) or {"processados": []}
     ja_processados = set(estado["processados"])
@@ -142,7 +142,7 @@ def executar(agora: datetime | None = None) -> dict:
             log.warning("Falha ao baixar %s: %s", nome, e)
             falhas.append(nome)
             continue
-        novos += [reg for reg in ler_csv(r.text) if na_amazonia_legal(reg["lon"], reg["lat"])]
+        novos += [reg for reg in ler_csv(r.text) if no_recorte(reg["lon"], reg["lat"])]
         ok.append(nome)
 
     features = juntar(atual["features"], novos, agora)
@@ -158,13 +158,23 @@ def executar(agora: datetime | None = None) -> dict:
         "focos_48h": len(features),
         "arquivos_processados": len(ok),
         "arquivos_com_falha": len(falhas),
-        "recorte": "Amazônia Legal (IBGE)" if usando_poligono_oficial() else "retângulo aproximado (teste)",
+        "recorte": descricao_recorte(),
     }
     arm.gravar_json(CHAVE_STATUS, status, cache_segundos=60)
     log.info("Publicado: %s", status)
+    # agrupa os focos em incêndios; um erro aqui não invalida os focos já publicados
+    try:
+        from incendios.main import executar as executar_incendios
+
+        status["incendios"] = executar_incendios(arm, agora)
+    except Exception as e:
+        log.exception("Falha ao calcular os incêndios: %s", e)
     return status
 
 
 if __name__ == "__main__":
+    from common.rede import usar_certificados_do_sistema
+
+    usar_certificados_do_sistema()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     executar()

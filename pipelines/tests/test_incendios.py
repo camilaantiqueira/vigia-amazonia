@@ -1,0 +1,112 @@
+"""Agrupamento de focos em incêndios e nota de gravidade (sem internet)."""
+from datetime import datetime, timedelta, timezone
+
+import geopandas as gpd
+from shapely.geometry import box
+
+from incendios import main as inc
+
+AGORA = datetime(2026, 9, 10, 18, 0, tzinfo=timezone.utc)
+MS = lambda dt: int(dt.timestamp() * 1000)  # noqa: E731
+# 1 grau de latitude ≈ 111 km; 375 m ≈ 0,0034°
+D = 0.0034
+
+
+def foco(lon, lat, horas_atras, sat="NPP-375"):
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"satelite": sat, "t": MS(AGORA - timedelta(hours=horas_atras))}}
+
+
+def colecao(fs):
+    return {"type": "FeatureCollection", "features": fs}
+
+
+def test_tipo_sensor():
+    assert inc.tipo_sensor("NPP-375D") == "viirs" and inc.tipo_sensor("NOAA-21") == "viirs"
+    assert inc.tipo_sensor("GOES-16") == "geo" and inc.tipo_sensor("MSG-03") == "geo"
+    assert inc.tipo_sensor("AQUA_M-T") == "1km" and inc.tipo_sensor("NOAA-19") == "1km"
+
+
+def test_varios_satelites_no_mesmo_fogo_contam_uma_vez():
+    # o mesmo ponto visto por VIIRS, MODIS e GOES várias vezes: um incêndio, uma célula
+    fs = [foco(-52.0, -6.6, h, s) for h in (1, 2, 3) for s in ("NPP-375", "AQUA_M-T", "GOES-16")]
+    gdf, _ = inc.calcular(colecao(fs), AGORA)
+    assert len(gdf) == 1
+    r = gdf.iloc[0]
+    assert r["celulas"] == 1 and r["focos"] == 9
+
+
+def test_fogo_novo_chama_atencao():
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 0.5, "GOES-16")]), AGORA)
+    r = gdf.iloc[0]
+    assert r["novo"] and r["estado"].startswith("Ativo")
+    assert 40 <= r["gravidade"] <= 55  # chama atenção logo, sem esperar crescer
+
+
+def test_gravidade_cresce_com_extensao_e_espalhamento():
+    grande = [foco(-52.0 + i * D, -6.6 + j * D, 1) for i in range(10) for j in range(10)]  # 100 células agora
+    pequeno_velho = [foco(-50.0, -5.0, 30)]                                                 # apagado há 30 h
+    gdf, _ = inc.calcular(colecao(grande + pequeno_velho), AGORA)
+    assert len(gdf) == 2
+    g, p = gdf.iloc[0], gdf.iloc[1]
+    assert g["gravidade"] == 100 and g["celulas"] == 100
+    assert p["gravidade"] < 10 and not p["novo"] and "apagado" in p["estado"]
+    assert g["fase"] == "ativo" and p["fase"] == "apagado"
+
+
+def test_fogo_grande_parado_continua_grave():
+    fs = [foco(-52.0 + i * D, -6.6 + j * D, 20) for i in range(10) for j in range(10)]  # começou há 20 h
+    fs.append(foco(-52.0, -6.6, 1))  # ainda ativo, sem células novas
+    r = inc.calcular(colecao(fs), AGORA)[0].iloc[0]
+    assert r["celulas_novas_6h"] == 0 and r["gravidade"] == 75
+
+
+def test_focos_distantes_sao_incendios_diferentes():
+    fs = [foco(-52.0, -6.6, 1), foco(-52.05, -6.6, 1)]  # ~5,5 km
+    assert len(inc.calcular(colecao(fs), AGORA)[0]) == 2
+
+
+def test_contexto_e_prioridade():
+    fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]
+    car = gpd.GeoDataFrame({"codigo": ["PA-1", "PA-2"], "risco": [40, 0]},
+                           geometry=[box(-52.01, -6.61, -51.995, -6.59), box(-51.99, -6.61, -51.97, -6.59)], crs="EPSG:4326")
+    ti = gpd.GeoDataFrame({"nome": ["TI Teste"]}, geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+    gdf, por_imovel = inc.calcular(colecao(fs), AGORA, {"car": car, "ti": ti})
+    r = gdf.iloc[0]
+    assert r["gravidade"] >= inc.GRAVIDADE_ALTA and r["prioridade_maxima"]
+    assert r["imoveis_car"] == 2 and r["imoveis_car_terra_publica"] == 1
+    assert "Terra indígena: TI Teste" in r["onde"]
+    assert por_imovel["PA-1"] == [int(r["gravidade"]), "I1"]
+
+
+def test_sem_focos():
+    gdf, por_imovel = inc.calcular(colecao([]), AGORA)
+    assert len(gdf) == 0 and por_imovel == {}
+
+
+def test_executar_grava_saidas(tmp_path, monkeypatch):
+    import json
+
+    from common.armazenamento import Armazenamento
+    from common.config import ler_config
+
+    monkeypatch.setenv("SAIDA_LOCAL", str(tmp_path))
+    arm = Armazenamento(ler_config())
+    arm.gravar_json(inc.CHAVE_FOCOS, colecao([foco(-52.0, -6.6, 1), foco(-50.0, -5.0, 2)]))
+    status = inc.executar(arm, AGORA)
+    assert status["incendios"] == 2 and status["novos_6h"] == 2 and status["falhas"] == {}
+    gj = json.loads((tmp_path / "incendios" / "incendios.geojson").read_text(encoding="utf-8"))
+    assert gj["features"][0]["properties"]["id"] == "I1"
+    assert (tmp_path / "incendios" / "incendios.pmtiles").read_bytes()[:7] == b"PMTiles"
+
+
+def test_contexto_diferencia_sem_car_de_car_nao_baixado():
+    car = gpd.GeoDataFrame({"codigo": ["PA-1507300-A", "PA-1507300-B"], "risco": [0, 0]},
+                           geometry=[box(-52.2, -6.8, -52.1, -6.7), box(-52.0, -6.6, -51.9, -6.5)], crs="EPSG:4326")
+    fs = [foco(-52.05, -6.65, 1),   # dentro da área onde o CAR foi baixado, mas fora dos imóveis
+          foco(-45.0, -3.0, 1)]     # longe: CAR não baixado
+    gdf, _ = inc.calcular(colecao(fs), AGORA, {"car": car})
+    perto = gdf[gdf["onde"].str.contains("Nenhum imóvel")]
+    longe = gdf[gdf["onde"].str.contains("CAR não carregado")]
+    assert len(perto) == 1 and len(longe) == 1
+    assert longe.iloc[0]["onde"].startswith("Fora de terra indígena")

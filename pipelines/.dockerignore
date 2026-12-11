@@ -5,3 +5,4 @@ tests/
 saida/
 *.pyc
 .env
+dados_brutos/

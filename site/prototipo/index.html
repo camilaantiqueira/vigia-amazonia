@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vigia Amazônia</title>
-<meta name="claude:search" content="Protótipo de mapa interativo da Amazônia Legal que sobrepõe focos de fogo, alertas de desmatamento, imóveis do CAR, terras indígenas, unidades de conservação, florestas públicas e embargos sobre imagem de satélite. A pessoa liga e desliga camadas, clica num ponto para ver tudo o que existe ali e compartilha o link da vista. Painel lateral verde-escuro com legenda e mapa em tela cheia, no estilo de um painel de monitoramento ambiental.">
+<meta name="claude:search" content="Protótipo de mapa interativo do Norte e Nordeste do Brasil que sobrepõe focos de fogo, alertas de desmatamento, imóveis do CAR, terras indígenas, unidades de conservação, florestas públicas e embargos sobre imagem de satélite. A pessoa liga e desliga camadas, clica num ponto para ver tudo o que existe ali e compartilha o link da vista. Painel lateral verde-escuro com legenda e mapa em tela cheia, no estilo de um painel de monitoramento ambiental.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
@@ -44,6 +44,11 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .sw{width:16px;height:16px;border-radius:3px;border:2px solid}
 .sw.dot{border-radius:50%}
 .lyr b{font-weight:600;font-size:14px}.lyr small{display:block;color:var(--muted);font-size:13px}
+.sub{padding-left:30px}.sub .lyr{padding:4px 0}.sub .lyr b{font-weight:500;font-size:13px}
+.novos button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;width:100%;text-align:left;margin:0 0 6px;padding:8px 10px;min-height:auto;font-weight:400}
+.novos .g{font-weight:800;font-size:18px;color:var(--fire);grid-row:span 2;align-self:center;font-variant-numeric:tabular-nums}
+.novos small{color:var(--muted);font-size:12px}
+.flag.novo{background:#e8452c}.flag.max{background:#7f1d1d}
 .lyr .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
 .grp{margin:10px 0 2px;font-size:13px;color:var(--muted);font-weight:600}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -56,15 +61,17 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 #map{position:absolute;inset:0}
 .base{position:absolute;top:10px;left:10px;display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:8px;box-shadow:0 1px 4px #0003}
 .base .btn{min-height:36px;font-size:13px}
-.card{position:absolute;right:10px;top:10px;width:340px;max-height:calc(100% - 20px);overflow-y:auto;background:var(--panel);border-radius:10px;box-shadow:0 4px 18px #0004;display:none}
+.card{position:absolute;right:10px;top:10px;width:380px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto;overflow-x:hidden;background:var(--panel);border-radius:10px;box-shadow:0 4px 18px #0004;display:none}
 .card.open{display:block}
 .card header{display:flex;justify-content:space-between;align-items:start;gap:8px;padding:14px 14px 8px}
 .card h3{margin:0;font-size:18px;font-weight:800;line-height:1.15}
 .card .xy{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .item{margin:0 14px 10px;padding:10px;border-left:4px solid;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:0 6px 6px 0}
 .item h4{margin:0 0 4px;font-size:14px}
-.item dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:13px}
-.item dt{color:var(--muted)}.item dd{margin:0}
+.item dl{margin:0;font-size:14px}
+.item dl div{padding:5px 0;border-top:1px solid var(--line)}.item dl div:first-child{border-top:0}
+.item dt{color:var(--muted);font-size:12px}.item dd{margin:1px 0 0;overflow-wrap:anywhere}
+.leg{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}.leg .sw{flex:none}
 .flag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;background:#b8235a;color:#fff}
 .links{padding:4px 14px 14px;display:flex;flex-direction:column;gap:6px}
 .links a{color:var(--accent);font-weight:600;font-size:14px}
@@ -82,12 +89,12 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <h1>Vigia Amazônia</h1>
 <p>Fogo, desmatamento, CAR e terras públicas da Amazônia Legal num só mapa. Clique em qualquer ponto para ver o que existe ali.</p>
 </div>
-<div class="sample" id="aviso">Protótipo com <strong>dados fictícios de exemplo</strong>: nomes, códigos e polígonos foram inventados só para testar a interface.</div>
+<div class="sample" id="aviso">Nenhum dado carregado ainda. Rode os pipelines e abra o mapa pelo servidor local, ou carregue os arquivos abaixo.</div>
 <div class="sec">
-<h2>Focos reais do INPE</h2>
-<p id="real-status" style="margin:0 0 8px;font-size:14px;color:var(--muted)">Ainda com focos fictícios. Carregue o <code>focos_48h.geojson</code> gerado pelo pipeline, ou arraste o arquivo para o mapa.</p>
-<label class="btn" for="arq" style="display:inline-flex;align-items:center">Carregar focos_48h.geojson</label>
-<input type="file" id="arq" accept=".geojson,.json,application/geo+json,application/json" hidden>
+<h2>Dados reais</h2>
+<p id="real-status" style="margin:0 0 8px;font-size:14px;color:var(--muted)">Carregue os arquivos gerados pelos pipelines (<code>focos_48h</code>, <code>ti</code>, <code>uc</code>, <code>florestas_publicas</code>, <code>car</code>), ou arraste-os para o mapa.</p>
+<label class="btn" for="arq" style="display:inline-flex;align-items:center">Carregar arquivos .geojson</label>
+<input type="file" id="arq" accept=".geojson,.json,application/geo+json,application/json" multiple hidden>
 </div>
 <div class="sec">
 <h2>Buscar</h2>
@@ -97,6 +104,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <div class="sec">
 <h2>Na área visível</h2>
 <div class="kpis" id="kpis"></div>
+</div>
+<div class="sec">
+<h2>Incêndios novos (últimas 6 h)</h2>
+<div class="novos" id="novos"><p class="note" style="padding:0">Nenhum dado de incêndios carregado ainda.</p></div>
 </div>
 <div class="sec">
 <h2>Camadas</h2>
@@ -112,9 +123,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 </div>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/pmtiles@3/dist/pmtiles.js"></script>
 <script>
 {
-// ---------- dados fictícios de exemplo ----------
+// ---------- utilitários ----------
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const today=new Date();const dAgo=n=>{const d=new Date(today);d.setDate(d.getDate()-n);return d};
 const fmt=d=>d.toLocaleDateString('pt-BR');const fmtH=d=>d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -127,49 +139,41 @@ const ha=g=>{const r=g.coordinates[0];let a=0;for(let i=0;i<r.length-1;i++)a+=r[
 const cen=g=>{const r=g.coordinates[0];let x=0,y=0;for(let i=0;i<r.length-1;i++){x+=r[i][0];y+=r[i][1]}return[x/(r.length-1),y/(r.length-1)]};
 
 const REG=[
-{id:'pa',nome:'Sul do Pará',uf:'PA',mun:'Município Exemplo (PA)',c:[-51.99,-6.64]},
-{id:'mt',nome:'Norte de Mato Grosso',uf:'MT',mun:'Município Exemplo (MT)',c:[-59.2,-9.4]},
-{id:'am',nome:'Sul do Amazonas',uf:'AM',mun:'Município Exemplo (AM)',c:[-64.8,-7.6]},
-{id:'ro',nome:'Rondônia',uf:'RO',mun:'Município Exemplo (RO)',c:[-62.6,-10.3]}];
-const D={ti:[],uc:[],fp:[],car:[],emb:[],deter:[],radar:[],fogo:[]};
-REG.forEach((R,ri)=>{const[x,y]=R.c;
- D.ti.push(F(poly(x-.75,y+.35,.42,14,.25),{tipo:'Terra Indígena',nome:`Terra Indígena Exemplo ${ri+1}`,fase:['Homologada','Declarada','Em estudo','Homologada'][ri],fonte:'Funai'}));
- D.uc.push(F(poly(x+.75,y-.45,.34,12,.3),{tipo:'Unidade de Conservação',nome:`Floresta Nacional Exemplo ${ri+1}`,categoria:'Uso sustentável',dominio:'Público',fonte:'MMA/CNUC'}));
- D.fp.push(F(poly(x+.05,y+.55,.36,12,.3),{tipo:'Floresta pública não destinada',nome:`Gleba pública Exemplo ${ri+1}`,dominio:'Federal',fonte:'SFB/CNFP'}));
- for(let i=0;i<5;i++)for(let k=0;k<5;k++){if(rnd()<.25)continue;const x0=x-.45+i*.17+rnd()*.02,y0=y-.2+k*.17+rnd()*.02,g=box(x0,y0,x0+.14+rnd()*.03,y0+.13+rnd()*.03);
-  D.car.push(F(g,{tipo:'Imóvel no CAR',codigo:`${R.uf}-EX-${String(ri*100+i*10+k).padStart(4,'0')}`,status:rnd()<.85?'Pendente de análise':'Analisado',mun:R.mun,uf:R.uf}))}
- for(let i=0;i<4;i++){const p=[x-.3+rnd()*.7,y-.1+rnd()*.7];D.deter.push(F(poly(p[0],p[1],.025+rnd()*.03,8,.5),{tipo:'Alerta DETER (oficial)',classe:rnd()<.7?'Desmatamento com solo exposto':'Degradação',data:fmt(dAgo(2+Math.floor(rnd()*25))),fonte:'INPE/DETER'}))}
- for(let i=0;i<4;i++){const p=[x-.4+rnd()*.8,y-.2+rnd()*.9];const conf=['Baixa','Média','Alta'][Math.floor(rnd()*3)];D.radar.push(F(poly(p[0],p[1],.02+rnd()*.025,8,.5),{tipo:'Alerta automático (não oficial)',confianca:conf,data:fmt(dAgo(1+Math.floor(rnd()*8))),fonte:'Sentinel-1 (radar)',_c:conf}))}
- for(let i=0;i<70;i++){const near=rnd()<.6,b=near?D.radar[D.radar.length-1-Math.floor(rnd()*4)]:null,cc=b?cen(b.geometry):[x-.8+rnd()*1.7,y-.5+rnd()*1.4];
-  const t=new Date(today.getTime()-rnd()*48*3600e3);D.fogo.push(F({type:'Point',coordinates:[+(cc[0]+(rnd()-.5)*.12).toFixed(4),+(cc[1]+(rnd()-.5)*.12).toFixed(4)]},{tipo:'Foco de calor',satelite:['GOES-19','NOAA-20 (VIIRS)','Aqua (MODIS)','S-NPP (VIIRS)'][Math.floor(rnd()*4)],data:fmtH(t),_t:t.getTime(),fonte:rnd()<.5?'INPE Queimadas':'NASA FIRMS'}))}
- const c0=D.car[D.car.length-2];const cc=cen(c0.geometry);D.emb.push(F(box(cc[0]-.03,cc[1]-.03,cc[0]+.03,cc[1]+.02),{tipo:'Área embargada',termo:`EX-${1000+ri}`,motivo:'Desmatamento sem autorização',data:fmt(dAgo(200+ri*40)),fonte:'Ibama'}))});
-// cruzamentos: sobreposição, desmatamento e fogo dentro de cada CAR, e pontuação de risco
-const over=(g,list)=>list.filter(f=>g.coordinates[0].some(p=>inRing(p,f.geometry.coordinates[0]))||inRing(cen(g),f.geometry.coordinates[0]));
-D.car.forEach(f=>{const g=f.geometry,r=g.coordinates[0],inside=pt=>inRing(pt,r);
- const sob=[...over(g,D.ti),...over(g,D.uc),...over(g,D.fp)].map(o=>o.properties.tipo);
- const fogo=D.fogo.filter(p=>inside(p.geometry.coordinates)).length;
- const des=[...D.deter,...D.radar].filter(a=>inside(cen(a.geometry))).length;
- const emb=D.emb.some(e=>inside(cen(e.geometry)));
- const score=Math.min(100,(sob.length?40:0)+des*20+Math.min(fogo,5)*6+(des&&!emb?10:0));
- Object.assign(f.properties,{area_ha:Math.round(ha(g)),sobreposicao:[...new Set(sob)].join(', ')||'Nenhuma',focos_48h:fogo,alertas:des,embargo:emb?'Sim':'Não',risco:score})});
-D.radar.forEach(f=>{const c=cen(f.geometry);f.properties.registro=D.deter.some(d=>Math.hypot(...cen(d.geometry).map((v,i)=>v-c[i]))<.05)?'Já consta no DETER':'Ainda não registrado oficialmente'});
+{id:'pa',nome:'Pará',c:[-52.5,-4.5],z:5.6},
+{id:'mt',nome:'Mato Grosso',c:[-55.9,-12.6],z:5.6},
+{id:'am',nome:'Amazonas',c:[-63.5,-4.5],z:5.2},
+{id:'ro',nome:'Rondônia',c:[-62.8,-10.9],z:6.3},
+{id:'ma',nome:'Maranhão',c:[-45.3,-5.2],z:6},
+{id:'to',nome:'Tocantins',c:[-48.3,-10.2],z:6}];
+const D={ti:[],uc:[],fp:[],car:[],emb:[],deter:[],radar:[],fogo:[],inc:[]};
+let PORIM={};// código do CAR -> [gravidade do pior incêndio, id do incêndio]
 
 // ---------- camadas ----------
 const L=[
 {grp:'Fogo e desmatamento'},
-{id:'fogo',nome:'Focos de calor (48 h)',cor:'#f26a1b',kind:'circle',upd:'a cada 30 min',on:true},
-{id:'radar',nome:'Alertas automáticos (radar)',cor:'#d1307a',kind:'fill',upd:'a cada poucos dias',on:true,desc:'Não oficiais'},
-{id:'deter',nome:'Alertas DETER',cor:'#e6c229',kind:'fill',upd:'diária',on:true,desc:'Oficiais, INPE'},
+{id:'inc',nome:'Incêndios (cor = gravidade)',cor:'#e8452c',kind:'inc',upd:'a cada 30 min',on:true,desc:'Focos agrupados em incêndios; contorno branco = NOVO'},
+{id:'fogo',nome:'Focos de calor (pontos, 48 h)',cor:'#f26a1b',kind:'circle',upd:'a cada 30 min',on:false,desc:'Cada detecção de satélite'},
+{id:'radar',nome:'Alertas automáticos (radar)',cor:'#d1307a',kind:'fill',upd:'a cada poucos dias',on:true,desc:'Não oficiais',breve:true},
+{id:'deter',nome:'Alertas DETER',cor:'#e6c229',kind:'fill',upd:'diária',on:true,desc:'Oficiais, INPE',breve:true},
 {grp:'Imóveis e fiscalização'},
-{id:'car',nome:'Imóveis no CAR (cor = risco)',cor:'#ffffff',kind:'car',upd:'semanal',on:true},
-{id:'emb',nome:'Áreas embargadas',cor:'#111111',kind:'line',upd:'diária',on:false},
+{id:'car',nome:'Imóveis no CAR (cor = risco fundiário)',cor:'#ffffff',kind:'car',upd:'semanal',on:true,desc:'Aparecem ao aproximar o mapa'},
+{id:'emb',nome:'Áreas embargadas',cor:'#111111',kind:'line',upd:'diária',on:false,breve:true},
 {grp:'Terras públicas e protegidas'},
 {id:'ti',nome:'Terras indígenas',cor:'#c08a2e',kind:'fill',upd:'mensal',on:true},
-{id:'uc',nome:'Unidades de conservação',cor:'#2f9e5b',kind:'fill',upd:'mensal',on:true},
-{id:'fp',nome:'Florestas públicas não destinadas',cor:'#3a7bd5',kind:'fill',upd:'mensal',on:true}];
+{id:'uc',nome:'Unidades de conservação',cor:'#2f9e5b',kind:'fill',upd:'mensal',on:true,desc:'Mais claras: APA, ARIE e RPPN, que permitem imóvel privado'},
+{id:'fp',nome:'Florestas públicas',cor:'#1d4ed8',kind:'fill',upd:'mensal',on:true,desc:'Cor e filtro por tipo'}];
+// tipos do Cadastro Nacional de Florestas Públicas (SFB)
+const FPT=[
+{v:'Não destinada',rot:'Não destinadas (tipo B)',ex:'Do governo, ainda sem uso definido',cor:'#1d4ed8',op:.45,on:true},
+{v:'Propriedade não identificada',rot:'Propriedade não identificada (tipo C)',ex:'Dono ainda não identificado pelo SFB',cor:'#a855f7',op:.3,on:true},
+{v:'Destinada',rot:'Destinadas (tipo A)',ex:'UC, terra indígena, assentamento etc.',cor:'#7dd3fc',op:.12,on:true},
+{v:'Sem informação',rot:'Sem tipo informado',ex:'',cor:'#94a3b8',op:.1,on:true}];
+const fpOn=new Set(FPT.filter(t=>t.on).map(t=>t.v));
+const fpMatch=k=>['match',['get','destinacao'],...FPT.flatMap(t=>[t.v,t[k]]),FPT[3][k]];
+const fpFiltro=()=>['in',['get','destinacao'],['literal',[...fpOn]]];
 const LY=L.filter(l=>l.id);
-const st=new Map(LY.map(l=>[l.id,l.on]));
-const AMZ=[[-74,-18.1],[-43.9,5.3]];
+const st=new Map(LY.map(l=>[l.id,l.on&&!l.breve]));
+const AMZ=[[-74,-18.5],[-34.7,5.3]];
 
 // estado vindo do link (#z/lat/lng/camadas)
 const h=location.hash.slice(1).split('/');let start=null;
@@ -183,61 +187,111 @@ const map=new maplibregl.Map({container:'map',style,...(start||{bounds:AMZ,fitBo
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
 map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 
-const riskColor=['interpolate',['linear'],['get','risco'],0,'#9be3b0',40,'#f2c14e',70,'#e8452c'];
-map.on('load',()=>{
- LY.forEach(l=>{map.addSource(l.id,{type:'geojson',data:{type:'FeatureCollection',features:D[l.id]}});const vis=st.get(l.id)?'visible':'none';
-  if(l.kind==='circle')map.addLayer({id:l.id,type:'circle',source:l.id,layout:{visibility:vis},paint:{'circle-color':l.cor,'circle-radius':['interpolate',['linear'],['zoom'],4,2.5,10,7],'circle-stroke-color':'#fff','circle-stroke-width':1,'circle-opacity':['interpolate',['linear'],['get','_t'],today.getTime()-48*3600e3,.45,today.getTime(),1]}});
-  else if(l.kind==='line')map.addLayer({id:l.id,type:'line',source:l.id,layout:{visibility:vis},paint:{'line-color':'#111','line-width':2.5,'line-dasharray':[2,1]}});
-  else if(l.kind==='car'){map.addLayer({id:l.id,type:'fill',source:l.id,layout:{visibility:vis},paint:{'fill-color':riskColor,'fill-opacity':.28}});map.addLayer({id:l.id+'-o',type:'line',source:l.id,layout:{visibility:vis},paint:{'line-color':riskColor,'line-width':1.2}})}
-  else{map.addLayer({id:l.id,type:'fill',source:l.id,layout:{visibility:vis},paint:{'fill-color':l.cor,'fill-opacity':l.id==='radar'||l.id==='deter'?.75:.22}});map.addLayer({id:l.id+'-o',type:'line',source:l.id,layout:{visibility:vis},paint:{'line-color':l.cor,'line-width':l.id==='radar'||l.id==='deter'?2:1.5}})}});
- // ordem: terras embaixo, CAR, alertas, fogo em cima
- ['ti','uc','fp'].forEach(id=>{map.moveLayer(id,'car');map.moveLayer(id+'-o','car')});
- kpis();});
+const riskColor=['interpolate',['linear'],['get','risco'],0,'#cbd5e1',15,'#f2c14e',40,'#e8452c'];
+// fases do incêndio: o que acontece agora x histórico
+const FASES=[{v:'ativo',rot:'Ativos agora (até 6 h)',ex:'Cor pela gravidade',cor:'#ef4444',on:true},
+ {v:'recente',rot:'Vistos entre 6 e 24 h',ex:'Mesma cor, mais transparente',cor:'#f8a5a5',on:true},
+ {v:'apagado',rot:'Provavelmente apagados (histórico)',ex:'Sem detecção há mais de 24 h',cor:'#8a8178',on:true}];
+const faseOn=new Set(FASES.filter(f=>f.on).map(f=>f.v));
+const faseFiltro=()=>['in',['get','fase'],['literal',[...faseOn]]];
+const gravEsc=['interpolate',['linear'],['get','gravidade'],0,'#fde68a',30,'#fb923c',50,'#ef4444',75,'#b91c1c',100,'#7f1d1d'];
+const gravCor=['case',['==',['get','fase'],'apagado'],'#8a8178',gravEsc];
+const faseOp=(a,r,h)=>['match',['get','fase'],'ativo',a,'recente',r,h];
+const ORDEM=['fp','uc','ti','car','emb','deter','radar','inc','fogo'];
+const SUF=['','-o','-c'];// camada principal, contorno e círculo
+function adicionar(l,fonte,camadaFonte){const vis=st.get(l.id)?'visible':'none',sl=camadaFonte?{'source-layer':camadaFonte}:{};
+  if(l.kind==='circle')map.addLayer({id:l.id,type:'circle',source:fonte,...sl,layout:{visibility:vis},paint:{'circle-color':l.cor,'circle-radius':['interpolate',['linear'],['zoom'],4,2.5,10,7],'circle-stroke-color':'#fff','circle-stroke-width':1,'circle-opacity':['interpolate',['linear'],['get','_t'],today.getTime()-48*3600e3,.45,today.getTime(),1]}});
+  else if(l.kind==='line')map.addLayer({id:l.id,type:'line',source:fonte,...sl,layout:{visibility:vis},paint:{'line-color':'#111','line-width':2.5,'line-dasharray':[2,1]}});
+  else if(l.kind==='inc'){map.addLayer({id:'inc',type:'fill',source:fonte,layout:{visibility:vis},filter:faseFiltro(),paint:{'fill-color':gravCor,'fill-opacity':faseOp(.75,.4,.3)}});
+   map.addLayer({id:'inc-o',type:'line',source:fonte,layout:{visibility:vis},filter:faseFiltro(),paint:{'line-color':['case',['get','novo'],'#ffffff',gravCor],'line-width':['case',['get','novo'],2.5,1],'line-opacity':faseOp(1,.6,.5)}});
+   // de longe os incêndios são pequenos demais: um círculo por incêndio, do tamanho da gravidade
+   map.addSource('inc-pt',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+   map.addLayer({id:'inc-c',type:'circle',source:'inc-pt',maxzoom:11,layout:{visibility:vis,'circle-sort-key':['match',['get','fase'],'apagado',0,'recente',1,2]},filter:faseFiltro(),paint:{'circle-color':gravCor,'circle-opacity':faseOp(.9,.45,.35),'circle-radius':['match',['get','fase'],'apagado',2.5,['interpolate',['linear'],['get','gravidade'],0,3,50,6,100,11]],'circle-stroke-color':['case',['get','novo'],'#ffffff','#3b0d0d'],'circle-stroke-width':['case',['get','novo'],2.5,['==',['get','fase'],'apagado'],0,.8]}})}
+  else if(l.kind==='car'){map.addLayer({id:l.id,type:'fill',source:fonte,...sl,layout:{visibility:vis},paint:{'fill-color':riskColor,'fill-opacity':.28}});map.addLayer({id:l.id+'-o',type:'line',source:fonte,...sl,layout:{visibility:vis},paint:{'line-color':riskColor,'line-width':1.2}})}
+  else{map.addLayer({id:l.id,type:'fill',source:fonte,...sl,layout:{visibility:vis},paint:{'fill-color':l.cor,'fill-opacity':l.id==='radar'||l.id==='deter'?.75:.22}});map.addLayer({id:l.id+'-o',type:'line',source:fonte,...sl,layout:{visibility:vis},paint:{'line-color':l.cor,'line-width':l.id==='radar'||l.id==='deter'?2:1.5}})}
+  if(l.id==='uc'){map.setPaintProperty('uc','fill-opacity',['match',['get','regime'],'Permite imóvel privado',.06,.25]);map.setPaintProperty('uc-o','line-opacity',['match',['get','regime'],'Permite imóvel privado',.5,1])}
+  if(l.id==='fp'){map.setPaintProperty('fp','fill-color',fpMatch('cor'));map.setPaintProperty('fp','fill-opacity',fpMatch('op'));
+   map.setPaintProperty('fp-o','line-color',fpMatch('cor'));map.setPaintProperty('fp-o','line-opacity',['match',['get','destinacao'],'Destinada',.45,'Sem informação',.4,.95]);
+   map.setFilter('fp',fpFiltro());map.setFilter('fp-o',fpFiltro())}}
+// terras embaixo, CAR, alertas, fogo em cima
+function ordenar(){ORDEM.forEach(id=>SUF.forEach(s=>map.getLayer(id+s)&&map.moveLayer(id+s)))}
+let carregado=false;
+map.on('load',()=>{carregado=true;
+ LY.forEach(l=>{map.addSource(l.id,{type:'geojson',data:{type:'FeatureCollection',features:D[l.id]}});adicionar(l,l.id)});
+ ordenar();kpis();});
+// troca a camada de GeoJSON (arquivo inteiro) por PMTiles (só os blocos da área visível)
+function usarPmtiles(id,url){const aplicar=()=>{
+  [id,id+'-o'].forEach(x=>map.getLayer(x)&&map.removeLayer(x));map.getSource(id)&&map.removeSource(id);
+  map.addSource(id,{type:'vector',url:'pmtiles://'+url});adicionar(LY.find(l=>l.id===id),id,id);ordenar()};
+ if(carregado)aplicar();else map.once('load',aplicar)}
 
 // ---------- painel ----------
 const $=s=>document.querySelector(s);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-$('#layers').innerHTML=L.map(l=>l.grp?`<div class="grp">${l.grp}</div>`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)?'checked':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#9be3b0,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.desc?l.desc+' · ':''}atualização ${l.upd}</small></span><span class="n" id="n-${l.id}">${D[l.id].length}</span></label>`).join('');
-$('#layers').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;st.set(id,e.target.checked);const v=e.target.checked?'visible':'none';[id,id+'-o'].forEach(x=>map.getLayer(x)&&map.setLayoutProperty(x,'visibility',v));sync()});
+const subInc=()=>`<div class="sub" id="inc-fases">${FASES.map((t,i)=>`<label class="lyr" for="fase-${i}"><input type="checkbox" id="fase-${i}" data-fase="${t.v}" ${faseOn.has(t.v)?'checked':''}><span class="sw" style="border-color:${t.cor};background:${t.cor}"></span><span><b>${t.rot}</b><small>${t.ex}</small></span><span class="n" data-fasen="${t.v}"></span></label>`).join('')}</div>`;
+const legCar=`<div class="sub">${[['#e8452c','40 · sobre terra indígena, UC de domínio público ou floresta pública não destinada'],['#f2c14e','15 · dentro de APA, ARIE ou RPPN (permitido, com regras)'],['#cbd5e1','0 · sem sobreposição com as áreas do mapa']].map(([c,t])=>`<div class="leg"><span class="sw" style="border-color:${c};background:${c}"></span><span>${t}</span></div>`).join('')}</div>`;
+const subFp=()=>`<div class="sub" id="fp-tipos">${FPT.map((t,i)=>`<label class="lyr" for="fpt-${i}"><input type="checkbox" id="fpt-${i}" data-fp="${t.v}" ${fpOn.has(t.v)?'checked':''}><span class="sw" style="border-color:${t.cor};background:${t.cor}"></span><span><b>${t.rot}</b>${t.ex?`<small>${t.ex}</small>`:''}</span><span class="n" data-fpn="${t.v}"></span></label>`).join('')}</div>`;
+$('#layers').innerHTML=L.map(l=>l.grp?`<div class="grp">${l.grp}</div>`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)&&!l.breve?'checked':''} ${l.breve?'disabled':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#cbd5e1,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.breve?'em breve':(l.desc?l.desc+' · ':'')+'atualização '+l.upd}</small></span><span class="n" id="n-${l.id}">${l.breve?'':'0'}</span></label>${l.id==='fp'?subFp():l.id==='car'?legCar:l.id==='inc'?subInc():''}`).join('');
+$('#layers').addEventListener('change',e=>{const fa=e.target.dataset.fase;
+ if(fa){e.target.checked?faseOn.add(fa):faseOn.delete(fa);['inc','inc-o','inc-c'].forEach(x=>map.getLayer(x)&&map.setFilter(x,faseFiltro()));return}
+ const t=e.target.dataset.fp;
+ if(t){e.target.checked?fpOn.add(t):fpOn.delete(t);['fp','fp-o'].forEach(x=>map.getLayer(x)&&map.setFilter(x,fpFiltro()));return}
+ const id=e.target.dataset.id;if(!id)return;$('#fp-tipos')&&id==='fp'&&($('#fp-tipos').style.opacity=e.target.checked?1:.5);st.set(id,e.target.checked);const v=e.target.checked?'visible':'none';SUF.map(x=>id+x).forEach(x=>map.getLayer(x)&&map.setLayoutProperty(x,'visibility',v));sync()});
 $('#base').innerHTML=Object.entries(BASES).map(([k,b])=>`<button class="btn ${k==='s2'?'on':''}" data-b="${k}">${b.nome}</button>`).join('');
 $('#base').addEventListener('click',e=>{const k=e.target.dataset.b;if(!k)return;Object.keys(BASES).forEach(x=>map.setLayoutProperty('base-'+x,'visibility',x===k?'visible':'none'));$('#base').querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b.dataset.b===k))});
-$('#regions').innerHTML=`<button class="btn" data-r="all">Amazônia Legal</button>`+REG.map(r=>`<button class="btn" data-r="${r.id}">${r.nome}</button>`).join('');
-$('#regions').addEventListener('click',e=>{const r=e.target.dataset.r;if(!r)return;if(r==='all')map.fitBounds(AMZ,{padding:20});else{const R=REG.find(x=>x.id===r);map.flyTo({center:R.c,zoom:8})}});
+$('#regions').innerHTML=`<button class="btn" data-r="all">Norte e Nordeste</button>`+REG.map(r=>`<button class="btn" data-r="${r.id}">${r.nome}</button>`).join('');
+$('#regions').addEventListener('click',e=>{const r=e.target.dataset.r;if(!r)return;if(r==='all')map.fitBounds(AMZ,{padding:20});else{const R=REG.find(x=>x.id===r);map.flyTo({center:R.c,zoom:R.z})}});
 
+// IDXC: [codigo, x, y, risco, tem_sobreposicao, focos_48h, ...caixa] (do indice.json ou montado do GeoJSON)
+let IDXC=[];
 function kpis(){const b=map.getBounds(),inB=c=>b.contains(c);
- const fogo=D.fogo.filter(f=>inB(f.geometry.coordinates)).length,rad=D.radar.filter(f=>inB(cen(f.geometry)));
- const nov=rad.filter(f=>f.properties.registro.startsWith('Ainda')).length,cars=D.car.filter(f=>inB(cen(f.geometry)));
- const sob=cars.filter(f=>f.properties.sobreposicao!=='Nenhuma').length,alto=cars.filter(f=>f.properties.risco>=70).length;
- $('#kpis').innerHTML=[[fogo,'focos de calor nas últimas 48 h',1],[nov,'alertas automáticos ainda sem registro oficial',1],[sob,'imóveis do CAR sobre terra pública ou protegida'],[alto,'imóveis com risco alto (70+)']].map(([v,t,hot])=>`<div class="kpi ${hot?'hot':''}"><strong>${v}</strong><span>${t}</span></div>`).join('')}
+ const incs=D.inc.filter(f=>inB(f.properties._c));
+ const ativos=incs.filter(f=>String(f.properties.estado).startsWith('Ativo')).length,novos=incs.filter(f=>f.properties.novo).length,max=incs.filter(f=>f.properties.prioridade_maxima).length;
+ const sob=IDXC.filter(r=>r[4]&&inB([r[1],r[2]])).length;
+ $('#kpis').innerHTML=[[ativos,'incêndios ativos agora (6 h)',1],[novos,'incêndios novos (começaram nas últimas 6 h)',1],[max,'incêndios graves sobre imóvel do CAR em terra pública',1],[sob,'imóveis do CAR sobre terra pública ou protegida']].map(([v,t,hot])=>`<div class="kpi ${hot?'hot':''}"><strong>${v}</strong><span>${t}</span></div>`).join('')}
 function sync(){const c=map.getCenter(),on=LY.filter(l=>st.get(l.id)).map(l=>l.id).join(',');history.replaceState(null,'',`#${map.getZoom().toFixed(1)}/${c.lat.toFixed(4)}/${c.lng.toFixed(4)}/${on}`)}
 map.on('moveend',()=>{kpis();sync()});
 
 // ---------- ficha ao clicar ----------
-const LBL={nome:'Nome',codigo:'Código',status:'Situação do cadastro',mun:'Município',area_ha:'Área (ha)',sobreposicao:'Sobreposição',focos_48h:'Focos de calor (48 h)',alertas:'Alertas de desmatamento',embargo:'Embargo',risco:'Pontuação de risco',fase:'Fase da demarcação',categoria:'Categoria',dominio:'Domínio',classe:'Classe',confianca:'Confiança',registro:'Registro oficial',data:'Data',satelite:'Satélite',termo:'Termo de embargo',motivo:'Motivo',fonte:'Fonte'};
-function card(lnglat,feats){const seen=new Set(),items=feats.filter(f=>{const k=f.layer.id.replace(/-o$/,'')+JSON.stringify(f.properties);if(seen.has(k))return false;seen.add(k);return true});
+const LBL={etnia:'Povo',modalidade:'Modalidade',uf:'UF',grupo:'Grupo',esfera:'Esfera',destinacao:'Destinação',governo:'Governo',orgao:'Órgão',situacao:'Situação do cadastro',condicao:'Condição da análise',inscrito_em:'Inscrito em',atualizado_em:'Última atualização',tipo_imovel:'Tipo de imóvel',municipio:'Município',ti_ha:'Sobre terra indígena (ha)',uc_ha:'Sobre UC de domínio público (ha)',regime:'Imóvel privado dentro',dentro_de_uc:'Dentro de UC que permite imóvel privado',verificar:'Verificar',fp_ha:'Sobre floresta pública não destinada (ha)',nome:'Nome',codigo:'Código',status:'Situação do cadastro',mun:'Município',area_ha:'Área (ha)',sobreposicao:'Sobreposição',focos_48h:'Focos de calor (48 h)',alertas:'Alertas de desmatamento',embargo:'Embargo',risco:'Risco fundiário (prevenção)',fogo_no_imovel:'Fogo no imóvel (agora)',gravidade:'Gravidade do incêndio',estado:'Situação do fogo',onde:'Onde',celulas:'Área queimando (células de 375 m)',celulas_novas_6h:'Células novas nas últimas 6 h',focos:'Detecções de satélite',satelites:'Satélites',primeira_deteccao:'Primeira detecção',ultima_deteccao:'Última detecção',duracao_h:'Duração até agora (h)',imoveis_car:'Imóveis do CAR atingidos',imoveis_car_terra_publica:'Imóveis do CAR em terra pública',id:'Identificador',motivo_risco:'Por que essa pontuação',fase:'Fase da demarcação',categoria:'Categoria',dominio:'Domínio',classe:'Classe',confianca:'Confiança',registro:'Registro oficial',data:'Data',satelite:'Satélite',termo:'Termo de embargo',motivo:'Motivo',fonte:'Fonte'};
+const OCULTOS=new Set(['tipo','fase','novo','prioridade_maxima','terra_indigena','uc_dominio_publico','floresta_nao_destinada']);
+function valor(k,v){if(k.endsWith('_ha')||k==='area_ha')return Number(v).toLocaleString('pt-BR',{maximumFractionDigits:1});if(k==='risco')return v+' / 40';if(k==='gravidade')return v+' / 100';
+ if(k==='primeira_deteccao'||k==='ultima_deteccao')return hBR(Date.parse(v))+' (Brasília)';return v}
+function card(lnglat,feats){const seen=new Set(),items=feats.filter(f=>{const k=f.layer.id.replace(/-(o|c)$/,'')+JSON.stringify(f.properties);if(seen.has(k))return false;seen.add(k);return true});
  const lat=lnglat.lat.toFixed(5),lng=lnglat.lng.toFixed(5);
- const body=items.length?items.map(f=>{const l=LY.find(x=>x.id===f.layer.id.replace(/-o$/,'')),p=f.properties,cor=l.kind==='car'?(p.risco>=70?'#e8452c':p.risco>=40?'#f2c14e':'#2f9e5b'):l.cor;
-  const flag=p.registro&&p.registro.startsWith('Ainda')?' <span class="flag">sem registro oficial</span>':'';
-  return `<div class="item" style="border-color:${cor}"><h4>${esc(p.tipo)}${flag}</h4><dl>${Object.entries(p).filter(([k])=>k!=='tipo'&&!k.startsWith('_')).map(([k,v])=>`<dt>${esc(LBL[k]||k)}</dt><dd>${esc(k==='area_ha'?Number(v).toLocaleString('pt-BR'):k==='risco'?v+' / 100':v)}</dd>`).join('')}</dl></div>`}).join(''):`<p class="note">Nenhuma camada ligada tem dados neste ponto.</p>`;
+ const body=items.length?items.map(f=>{const l=LY.find(x=>x.id===f.layer.id.replace(/-(o|c)$/,''));let p={...f.properties};
+  const fogo=l.kind==='car'&&PORIM[p.codigo];if(fogo)p.fogo_no_imovel=`Incêndio ${fogo[1]}, gravidade ${fogo[0]} / 100`;
+  const cor=l.kind==='car'?(p.risco>=40?'#e8452c':p.risco>=15?'#f2c14e':'#94a3b8'):l.id==='fp'?(FPT.find(t=>t.v===p.destinacao)||FPT[3]).cor:l.id==='inc'?(p.gravidade>=50?'#ef4444':'#fb923c'):l.cor;
+  const max=p.prioridade_maxima===true||p.prioridade_maxima==='true'||(fogo&&fogo[0]>=50&&p.risco>=40);
+  const flag=(p.registro&&p.registro.startsWith('Ainda')?' <span class="flag">sem registro oficial</span>':'')+(p.novo===true||p.novo==='true'?' <span class="flag novo">NOVO</span>':'')+(max?' <span class="flag max">PRIORIDADE MÁXIMA</span>':'');
+  return `<div class="item" style="border-color:${cor}"><h4>${esc(p.tipo)}${flag}</h4><dl>${Object.entries(p).filter(([k,v])=>!OCULTOS.has(k)&&!k.startsWith('_')&&v!==''&&v!=null).map(([k,v])=>`<div><dt>${esc(LBL[k]||k)}</dt><dd>${esc(valor(k,v))}</dd></div>`).join('')}</dl></div>`}).join(''):`<p class="note">Nenhuma camada ligada tem dados neste ponto.</p>`;
  $('#card').innerHTML=`<header><div><h3>${items.length?items.length+' registro'+(items.length>1?'s':'')+' neste ponto':'Ponto selecionado'}</h3><div class="xy">${lat}, ${lng}</div></div><button class="btn" id="cx" aria-label="Fechar">✕</button></header>${body}<div class="links"><a href="https://browser.dataspace.copernicus.eu/?zoom=13&lat=${lat}&lng=${lng}&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&fromTime=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}T00%3A00%3A00.000Z&toTime=${new Date().toISOString().slice(0,10)}T23%3A59%3A59.999Z" target="_blank" rel="noopener">Ver imagem mais recente no Copernicus Browser ↗</a><button class="btn" id="cp">Copiar link deste ponto</button></div><p class="note">Sobreposição e alertas automáticos são indícios para verificação, não prova de irregularidade.</p>`;
  $('#card').classList.add('open');$('#cx').onclick=()=>{$('#card').classList.remove('open');mk&&mk.remove()};
  $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Link copiado')}catch{toast('Não foi possível copiar')}}}
 let mk=null;
-map.on('click',e=>{const ids=LY.filter(l=>st.get(l.id)).flatMap(l=>[l.id,l.id+'-o']).filter(x=>map.getLayer(x));
+map.on('click',e=>{const ids=LY.filter(l=>st.get(l.id)).flatMap(l=>SUF.map(x=>l.id+x)).filter(x=>map.getLayer(x));
  const fs=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids});
  mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(e.lngLat).addTo(map);card(e.lngLat,fs)});
-map.on('mousemove',e=>{const ids=LY.filter(l=>st.get(l.id)).map(l=>l.id).filter(x=>map.getLayer(x));map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:ids}).length?'pointer':''});
+map.on('mousemove',e=>{const ids=LY.filter(l=>st.get(l.id)).flatMap(l=>[l.id,l.id+'-c']).filter(x=>map.getLayer(x));map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:ids}).length?'pointer':''});
 
 // ---------- busca ----------
-const IDX=[...D.car.map(f=>[f.properties.codigo,f]),...D.ti.map(f=>[f.properties.nome,f]),...D.uc.map(f=>[f.properties.nome,f]),...D.fp.map(f=>[f.properties.nome,f])];
-$('#ql').innerHTML=IDX.map(([k])=>`<option value="${esc(k)}">`).join('');
+// IDX: [nome ou código, [oeste,sul,leste,norte], ponto para clicar ou null]
+let IDX=[];
+const caixaGeo=g=>{const xs=[],ys=[];JSON.stringify(g.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g,(_,x,y)=>{xs.push(+x);ys.push(+y)});return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+let IDXI=null;
+function reindex(I){if(I)IDXI=I;I=IDXI;
+ if(I){IDXC=I.car||[];IDX=[...IDXC.map(r=>[r[0],r.slice(6,10),[r[1],r[2]]]),...['ti','uc','fp'].flatMap(k=>(I[k]||[]).map(r=>[r[0],r.slice(1,5),null]))]}
+ else{IDXC=D.car.map(f=>{const p=f.properties,c=cen(f.geometry);return[p.codigo,c[0],c[1],+p.risco||0,p.sobreposicao&&p.sobreposicao!=='Nenhuma'?1:0,+p.focos_48h||0,...caixaGeo(f.geometry)]});
+  IDX=[...IDXC.map(r=>[r[0],r.slice(6,10),[r[1],r[2]]]),...['ti','uc','fp'].flatMap(k=>D[k].map(f=>[f.properties.nome,caixaGeo(f.geometry),null]))]}
+ IDX=IDX.filter(([k])=>k);$('#ql').innerHTML=IDX.slice(0,3000).map(([k])=>`<option value="${esc(k)}">`).join('');kpis()}
 $('#sf').addEventListener('submit',e=>{e.preventDefault();const q=$('#q').value.trim();if(!q)return;
  const m=q.match(/^(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)$/);
  if(m){const lat=+m[1].replace(',','.'),lng=+m[2].replace(',','.');map.flyTo({center:[lng,lat],zoom:11});return}
  const hit=IDX.find(([k])=>k.toLowerCase()===q.toLowerCase())||IDX.find(([k])=>k.toLowerCase().includes(q.toLowerCase()));
  if(!hit){toast('Nada encontrado');return}
- const r=hit[1].geometry.coordinates[0],xs=r.map(p=>p[0]),ys=r.map(p=>p[1]);map.fitBounds([[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]],{padding:60,maxZoom:12});
- map.once('moveend',()=>{const c=cen(hit[1].geometry),pt=map.project(c);const fs=map.queryRenderedFeatures(pt,{layers:LY.filter(l=>st.get(l.id)).map(l=>l.id).filter(x=>map.getLayer(x))});mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);card({lat:c[1],lng:c[0]},fs.length?fs:[{layer:{id:LY.find(l=>D[l.id].includes(hit[1])).id},properties:hit[1].properties}])})});
+ const[o,s_,l,n]=hit[1];map.fitBounds([[o,s_],[l,n]],{padding:60,maxZoom:hit[2]?14:12});
+ // espera os blocos do mapa carregarem para abrir a ficha do ponto
+ map.once('idle',()=>{const c=hit[2]||[(o+l)/2,(s_+n)/2],pt=map.project(c);const fs=map.queryRenderedFeatures(pt,{layers:LY.filter(l=>st.get(l.id)).map(l=>l.id).filter(x=>map.getLayer(x))});mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);card({lat:c[1],lng:c[0]},fs)})});
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 
 // ---------- focos reais (saída do pipeline pipelines/fogo) ----------
@@ -257,18 +311,74 @@ function usarFocosReais(gj,status){
  const quando=status&&status.atualizado_em?hBR(Date.parse(status.atualizado_em)):hBR(mx);
  const recorte=status&&status.recorte?` · recorte: ${status.recorte}`:'';
  $('#real-status').textContent=`${fs.length.toLocaleString('pt-BR')} focos reais das últimas 48 h · atualizado em ${quando}${recorte}.`;
- $('#aviso').innerHTML='<strong>Focos de calor: dados reais do INPE.</strong> As demais camadas continuam com dados fictícios de exemplo.';
- toast('Focos reais carregados')}
-function lerArquivo(file){if(!file)return;const r=new FileReader();r.onload=()=>{try{usarFocosReais(JSON.parse(r.result),null)}catch{toast('Não consegui ler o arquivo')}};r.readAsText(file)}
-$('#arq').addEventListener('change',e=>lerArquivo(e.target.files[0]));
+ REAL.add('fogo');atualizarAviso();toast('Focos reais carregados')}
+// ---------- incêndios (saída do pipeline pipelines/incendios) ----------
+const centro=g=>{let x=0,y=0,n=0;JSON.stringify(g.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g,(_,a,b)=>{x+=+a;y+=+b;n++});return[x/n,y/n]};
+function usarIncendios(gj,status){
+ if(!gj||!Array.isArray(gj.features))return;
+ const fs=gj.features.filter(f=>f&&f.geometry).map(f=>({type:'Feature',geometry:f.geometry,properties:{...f.properties,_c:centro(f.geometry)}}));
+ D.inc=fs;
+ const aplicar=()=>{if(!map.getSource('inc')||!map.getSource('inc-pt')){map.once('load',aplicar);return}
+  map.getSource('inc').setData({type:'FeatureCollection',features:fs});
+  map.getSource('inc-pt').setData({type:'FeatureCollection',features:fs.map(f=>({type:'Feature',geometry:{type:'Point',coordinates:f.properties._c},properties:f.properties}))});kpis()};
+ aplicar();$('#n-inc').textContent=fs.length.toLocaleString('pt-BR');
+ FASES.forEach(t=>{const el=document.querySelector(`[data-fasen="${t.v}"]`);if(el)el.textContent=fs.filter(f=>f.properties.fase===t.v).length.toLocaleString('pt-BR')});REAL.add('inc');atualizarAviso();
+ const novos=fs.filter(f=>f.properties.novo).sort((a,b)=>b.properties.gravidade-a.properties.gravidade);
+ $('#novos').innerHTML=novos.length?novos.slice(0,10).map((f,i)=>{const p=f.properties;return`<button class="btn" data-novo="${i}"><span class="g">${p.gravidade}</span><span>${esc(p.id)} · ${esc(p.estado)}${p.prioridade_maxima?' · <b>prioridade máxima</b>':''}<br><small>${esc(p.onde)}</small></span></button>`}).join('')+(novos.length>10?`<p class="note" style="padding:0">E mais ${novos.length-10}.</p>`:''):'<p class="note" style="padding:0">Nenhum incêndio começou nas últimas 6 h.</p>';
+ $('#novos').onclick=e=>{const b=e.target.closest('[data-novo]');if(!b)return;const f=novos[+b.dataset.novo],c=f.properties._c;
+  map.flyTo({center:c,zoom:12});map.once('idle',()=>{mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);
+   const fs2=map.queryRenderedFeatures(map.project(c),{layers:LY.filter(l=>st.get(l.id)).flatMap(l=>SUF.map(x=>l.id+x)).filter(x=>map.getLayer(x))});
+   card({lat:c[1],lng:c[0]},fs2.length?fs2:[{layer:{id:'inc'},properties:f.properties}])})}}
+// ---------- camadas de território reais (saída do pipeline pipelines/territorios) ----------
+const CONT={};
+const REAL=new Set(),NOMES={inc:'incêndios',fogo:'focos de calor',ti:'terras indígenas',uc:'unidades de conservação',fp:'florestas públicas',car:'CAR'};
+function atualizarAviso(){const r=[...REAL].map(k=>NOMES[k]);
+ $('#aviso').innerHTML=r.length?`<strong>Dados oficiais carregados:</strong> ${esc(r.join(', '))}. Alertas DETER, radar e embargos entram em breve.`:$('#aviso').innerHTML;
+ $('#real-status').textContent=[...REAL].map(k=>`${NOMES[k]}: ${(CONT[k]??D[k].length).toLocaleString('pt-BR')}`).join(' · ')}
+function contarFp(c){FPT.forEach(t=>{const el=document.querySelector(`[data-fpn="${t.v}"]`);if(el)el.textContent=c[t.v]?c[t.v].toLocaleString('pt-BR'):'0'})}
+function usarCamadaReal(id,gj,st){
+ if(!gj||!Array.isArray(gj.features)){toast('Arquivo inválido');return}
+ const fs=gj.features.filter(f=>f&&f.geometry&&/Polygon/.test(f.geometry.type)).map(f=>({type:'Feature',geometry:f.geometry,properties:{...(f.properties||{})}}));
+ D[id]=fs;
+ const aplicar=()=>{const src=map.getSource(id);if(!src){map.once('load',aplicar);return}
+  src.setData({type:'FeatureCollection',features:fs});
+  kpis()};
+ if(id==='fp'){const c={};fs.forEach(f=>{const v=f.properties.destinacao||'Sem informação';c[v]=(c[v]||0)+1});contarFp(c)}
+ aplicar();delete CONT[id];$('#n-'+id).textContent=fs.length.toLocaleString('pt-BR');REAL.add(id);reindex();atualizarAviso();toast(NOMES[id]+': dados reais carregados')}
+function rotear(nome,gj){const n=nome.toLowerCase();
+ if(n.includes('focos'))return usarFocosReais(gj,null);
+ if(n.includes('car'))return usarCamadaReal('car',gj);
+ if(n.includes('floresta')||n.startsWith('fp'))return usarCamadaReal('fp',gj);
+ if(n.startsWith('uc'))return usarCamadaReal('uc',gj);
+ if(n.startsWith('ti'))return usarCamadaReal('ti',gj);
+ toast('Nome de arquivo não reconhecido: '+nome)}
+function lerArquivo(file){if(!file)return;const r=new FileReader();r.onload=()=>{try{rotear(file.name,JSON.parse(r.result))}catch{toast('Não consegui ler '+file.name)}};r.readAsText(file)}
+$('#arq').addEventListener('change',e=>[...e.target.files].forEach(lerArquivo));
 const mw=document.querySelector('.mapwrap');
 mw.addEventListener('dragover',e=>{e.preventDefault()});
-mw.addEventListener('drop',e=>{e.preventDefault();lerArquivo(e.dataTransfer.files[0])});
+mw.addEventListener('drop',e=>{e.preventDefault();[...e.dataTransfer.files].forEach(lerArquivo)});
 // servido por http (python -m http.server na raiz do repositório): carrega sozinho a saída local do pipeline
 if(location.protocol.startsWith('http')){
  const base='../../pipelines/saida/fogo/';
  Promise.all([fetch(base+'focos_48h.geojson').then(r=>r.ok?r.json():null),fetch(base+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
-  .then(([gj,st])=>{if(gj)usarFocosReais(gj,st)}).catch(()=>{})}
+  .then(([gj,st])=>{if(gj)usarFocosReais(gj,st)}).catch(()=>{});
+ const bi='../../pipelines/saida/incendios/';
+ Promise.all([fetch(bi+'incendios.geojson').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bi+'por_imovel.json').then(r=>r.ok?r.json():null).catch(()=>null)])
+  .then(([gj,pi])=>{if(pi)PORIM=pi;if(gj)usarIncendios(gj)});
+ const bt='../../pipelines/saida/territorios/',ARQ={ti:'ti',uc:'uc',fp:'florestas_publicas',car:'car'};
+ const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',proto.tile);
+ const abs=u=>new URL(u,location.href).href;
+ // o servidor precisa entregar pedaços de arquivo (HTTP 206) para o PMTiles funcionar
+ const temPmtiles=u=>fetch(u,{headers:{Range:'bytes=0-15'}}).then(r=>r.status===206?'ok':r.ok?'sem-range':'nao').catch(()=>'nao');
+ Promise.all([fetch(bt+'status.json').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bt+'indice.json').then(r=>r.ok?r.json():null).catch(()=>null)])
+ .then(async([status,I])=>{let avisouRange=false;if(status&&status.fp_por_destinacao)contarFp(status.fp_por_destinacao);
+  for(const id of ['ti','uc','fp','car']){
+   const t=await temPmtiles(bt+ARQ[id]+'.pmtiles');
+   if(t==='ok'){usarPmtiles(id,abs(bt+ARQ[id]+'.pmtiles'));const n=status&&status.feicoes&&status.feicoes[id];
+    if(n!=null){CONT[id]=n;$('#n-'+id).textContent=n.toLocaleString('pt-BR')}REAL.add(id);continue}
+   if(t==='sem-range'&&!avisouRange){avisouRange=true;toast('Para o mapa ficar leve, rode: python site/servir.py')}
+   fetch(bt+ARQ[id]+'.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(gj)usarCamadaReal(id,gj)}).catch(()=>{})}
+  if(I)reindex(I);atualizarAviso()})}
 }
 </script>
 </body>

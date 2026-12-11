@@ -9,11 +9,12 @@ Situação de cada camada. Atualize esta tabela quando uma camada sair do exempl
 | Alertas de desmatamento | INPE, DETER (TerraBrasilis) | WFS / download | Diária | A fazer |
 | Embargos e autorizações | Ibama (dados abertos, SISCOM) | CSV / shapefile / WFS | Diária | A fazer |
 | Alertas não oficiais | Global Forest Watch (GLAD, RADD) | API | Semanal | A fazer |
-| Terras indígenas | Funai | Shapefile / WFS | Mensal | A fazer |
-| Unidades de conservação | MMA, CNUC | Shapefile | Mensal | A fazer |
-| Florestas públicas não destinadas | SFB, CNFP | Shapefile | Mensal | A fazer |
+| Terras indígenas | Funai | GeoServer (SHAPE-ZIP) | Mensal | Pipeline pronto (`pipelines/territorios`) |
+| Unidades de conservação | MMA, CNUC | Shapefile (versão 2025_08; a de 2026_03 só está no SharePoint) | Mensal | Pipeline pronto |
+| Florestas públicas (destinadas e não destinadas) | SFB, CNFP | Shapefile no portal mapas.florestal.gov.br (CNFP 2025_2) | Mensal | Pipeline pronto; confirmar a coluna que indica "não destinada" |
 | Glebas, assentamentos, quilombos | Incra, acervo fundiário | Shapefile | Mensal | A fazer |
-| Imóveis rurais | SICAR | Download por município/estado | Semanal | A fazer |
+| Incêndios (focos agrupados) | Calculado a partir do INPE | Grade de 375 m, gravidade 0–100 (ativo agora, extensão, crescimento), etiqueta NOVO, contexto TI/UC/floresta/CAR | A cada 30 min, junto com os focos | Pronto (`pipelines/incendios`) |
+| Imóveis rurais | SICAR | GeoServer público (WFS `sicar:sicar_imoveis_<uf>`), GeoJSON paginado, sem captcha. Estados em `CAR_UFS`, municípios opcionais em `CAR_MUNICIPIOS` | Semanal | Download automático e cruzamentos prontos. Há também `sicar_imoveis_historico_<uf>` (versões antigas), ainda não usado |
 | Fundo de satélite e alertas de radar | Copernicus (Sentinel-2 e Sentinel-1) via Earth Engine | Earth Engine | Semanal / diária | A fazer |
 | Limite da Amazônia Legal | IBGE | Shapefile → `pipelines/common/dados/amazonia_legal.geojson` | Raramente | A baixar |
 

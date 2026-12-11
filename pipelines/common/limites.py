@@ -1,21 +1,45 @@
-"""Limite da Amazônia Legal, para recortar os dados.
+"""Área de recorte dos dados.
 
-Coloque o polígono oficial do IBGE em pipelines/common/dados/amazonia_legal.geojson
-(baixe em https://www.ibge.gov.br/geociencias/cartas-e-mapas/mapas-regionais/15819-amazonia-legal.html,
-converta para GeoJSON em EPSG:4326 e simplifique para algumas centenas de KB).
+Escolha a área pela variável de ambiente RECORTE (no .env ou na nuvem):
 
-Enquanto o arquivo não existir, usa um retângulo que envolve a Amazônia Legal.
-O retângulo inclui áreas de fora (partes do Nordeste e do Centro-Oeste), então
-serve só para testes.
+  norte_nordeste  (padrão) Norte, Nordeste e arredores: Amazônia Legal inteira,
+                  todo o Nordeste, partes do Centro-Oeste e faixas de fronteira
+                  dos países vizinhos.
+  amazonia_legal  só a Amazônia Legal. Usa o polígono oficial do IBGE se existir em
+                  pipelines/common/dados/amazonia_legal.geojson; senão, um retângulo.
+  brasil          o Brasil inteiro e faixas de fronteira.
+
+Os recortes por retângulo são de propósito largos: o foco é não perder incêndios
+perto dos limites.
 """
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
 ARQUIVO = Path(__file__).parent / "dados" / "amazonia_legal.geojson"
-RETANGULO = (-74.0, -18.1, -43.9, 5.3)  # oeste, sul, leste, norte
+
+# oeste, sul, leste, norte (graus)
+RETANGULOS = {
+    "norte_nordeste": (-74.0, -18.5, -34.7, 5.3),
+    "amazonia_legal": (-74.0, -18.1, -43.9, 5.3),
+    "brasil": (-74.0, -33.8, -34.7, 5.3),
+}
+DESCRICOES = {
+    "norte_nordeste": "Norte, Nordeste e arredores",
+    "amazonia_legal": "Amazônia Legal",
+    "brasil": "Brasil",
+}
+PADRAO = "norte_nordeste"
+
+
+def recorte_escolhido() -> str:
+    nome = os.getenv("RECORTE", PADRAO).strip() or PADRAO
+    if nome not in RETANGULOS:
+        raise SystemExit(f"RECORTE inválido: {nome!r}. Use um de: {', '.join(RETANGULOS)}.")
+    return nome
 
 
 def _no_anel(x: float, y: float, anel: list) -> bool:
@@ -38,7 +62,7 @@ def _no_poligono(x: float, y: float, poligono: list) -> bool:
 
 
 @lru_cache(maxsize=1)
-def _poligonos() -> tuple[list, tuple[float, float, float, float]] | None:
+def _poligonos_amazonia() -> tuple[list, tuple[float, float, float, float]] | None:
     if not ARQUIVO.is_file():
         return None
     gj = json.loads(ARQUIVO.read_text(encoding="utf-8"))
@@ -54,16 +78,21 @@ def _poligonos() -> tuple[list, tuple[float, float, float, float]] | None:
     return polis, (min(xs), min(ys), max(xs), max(ys))
 
 
-def usando_poligono_oficial() -> bool:
-    return _poligonos() is not None
+def descricao_recorte() -> str:
+    nome = recorte_escolhido()
+    if nome == "amazonia_legal" and _poligonos_amazonia() is not None:
+        return "Amazônia Legal (polígono do IBGE)"
+    return DESCRICOES[nome] + " (retângulo)"
 
 
-def na_amazonia_legal(lon: float, lat: float) -> bool:
-    dados = _poligonos()
-    if dados is None:
-        o, s, l, n = RETANGULO
-        return o <= lon <= l and s <= lat <= n
-    polis, (o, s, l, n) = dados
-    if not (o <= lon <= l and s <= lat <= n):
-        return False
-    return any(_no_poligono(lon, lat, p) for p in polis)
+def no_recorte(lon: float, lat: float) -> bool:
+    nome = recorte_escolhido()
+    if nome == "amazonia_legal":
+        dados = _poligonos_amazonia()
+        if dados is not None:
+            polis, (o, s, l, n) = dados
+            if not (o <= lon <= l and s <= lat <= n):
+                return False
+            return any(_no_poligono(lon, lat, p) for p in polis)
+    o, s, l, n = RETANGULOS[nome]
+    return o <= lon <= l and s <= lat <= n
