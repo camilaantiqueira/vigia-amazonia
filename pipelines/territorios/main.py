@@ -73,6 +73,14 @@ FONTES = {
         "saida": "territorios/florestas_publicas.geojson",
         "zoom": (3, 12),
     },
+    "emb": {
+        "nome": "Áreas embargadas",
+        "orgao": "Ibama (Pamgia)",
+        "url": None,  # vem do serviço do Ibama (embargos_ibama.py), sem dados pessoais
+        "simplificar": 0.0001,
+        "saida": "territorios/embargos.geojson",
+        "zoom": (5, 14),
+    },
     "car": {
         "nome": "Imóveis no CAR",
         "orgao": "SICAR",
@@ -179,10 +187,24 @@ def _paginas_car() -> list[Path]:
         return sorted((PASTA_BRUTOS / "car" / "wfs").glob("*/p_*.geojson"))
 
 
+def _paginas_embargos() -> list[Path]:
+    """Baixa (ou reaproveita) os embargos do Ibama dentro do recorte do mapa."""
+    from common.limites import RETANGULOS, recorte_escolhido
+    from territorios import embargos_ibama
+
+    try:
+        return embargos_ibama.baixar(PASTA_BRUTOS / "emb", RETANGULOS[recorte_escolhido()])
+    except Exception as e:  # serviço fora do ar: usa o que já tiver sido baixado
+        log.warning("embargos: falha no serviço do Ibama (%s); usando páginas já baixadas", e)
+        return sorted((PASTA_BRUTOS / "emb" / "pamgia").glob("p_*.geojson"))
+
+
 def carregar(chave: str) -> gpd.GeoDataFrame | None:
     locais = _arquivos_locais(chave)
     if chave == "car":
         locais += _paginas_car()
+    if chave == "emb":
+        locais += _paginas_embargos()
     if locais:
         log.info("%s: lendo %d arquivo(s) de %s", chave, len(locais), PASTA_BRUTOS / chave)
         partes = [_ler(p) for p in locais]
@@ -341,7 +363,39 @@ def padronizar_car(g: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
                             geometry="geometry", crs=g.crs)
 
 
-PADRONIZAR = {"ti": padronizar_ti, "uc": padronizar_uc, "fp": padronizar_fp, "car": padronizar_car}
+def _data_ms(gdf: pd.DataFrame, col: str | None) -> pd.Series:
+    """Datas do ArcGIS vêm em milissegundos desde 1970; vira AAAA-MM-DD."""
+    if col is None:
+        return pd.Series("", index=gdf.index)
+    v = gdf[col]
+    if pd.api.types.is_numeric_dtype(v):
+        return pd.to_datetime(v, unit="ms", errors="coerce", utc=True).dt.strftime("%Y-%m-%d").fillna("")
+    return pd.to_datetime(v, errors="coerce", utc=True).dt.strftime("%Y-%m-%d").fillna("")
+
+
+def padronizar_emb(g: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Embargos do Ibama, só com informações públicas do termo (sem nome nem CPF/CNPJ)."""
+    num, serie = _texto(g, coluna(g, "num_tad")), _texto(g, coluna(g, "serie_tad"))
+    termo = num.where(serie == "", num + "-" + serie)
+    area = pd.to_numeric(g[coluna(g, "qtd_area_embargada")], errors="coerce") if coluna(g, "qtd_area_embargada") else None
+    out = gpd.GeoDataFrame({
+        "tipo": "Área embargada (Ibama)",
+        "termo": termo,
+        "data_embargo": _data_ms(g, coluna(g, "dat_embargo")),
+        "infracao": _texto(g, coluna(g, "des_infracao")).str.slice(0, 300),
+        "area_embargada_ha": area.round(1) if area is not None else None,
+        "bioma": _texto(g, coluna(g, "des_tipo_bioma")),
+        "municipio": _texto(g, coluna(g, "municipio")),
+        "uf": _texto(g, coluna(g, "uf")),
+        "fonte": "Ibama",
+    }, geometry=g.geometry, crs=g.crs)
+    # páginas repetidas não contam duas vezes
+    if "objectid" in g.columns:
+        out = out[~g["objectid"].duplicated().to_numpy()]
+    return out
+
+
+PADRONIZAR = {"ti": padronizar_ti, "uc": padronizar_uc, "fp": padronizar_fp, "emb": padronizar_emb, "car": padronizar_car}
 
 
 # ---------- geometria ----------
@@ -426,7 +480,7 @@ def _nomes_dentro(car: gpd.GeoDataFrame, ucs: gpd.GeoDataFrame | None, ha: pd.Se
     return nomes.where(relevante, "")
 
 
-def cruzar_car(car, ti, uc, fp) -> gpd.GeoDataFrame:
+def cruzar_car(car, ti, uc, fp, emb=None) -> gpd.GeoDataFrame:
     car = car.copy()
     car["area_ha"] = area_ha(car)
     fp_nd = fp[fp["destinacao"] == "Não destinada"] if fp is not None else None
@@ -451,6 +505,11 @@ def cruzar_car(car, ti, uc, fp) -> gpd.GeoDataFrame:
         return "; ".join(partes) or "Nenhuma"
 
     car["sobreposicao"] = car.apply(descreve, axis=1)
+    # embargo do Ibama: informação de fiscalização, não entra no risco fundiário
+    emb_ha = sobreposicao_ha(car, emb)
+    car["embargo_ibama"] = [
+        f"{h:,.0f} ha ({h / a:.0%} do imóvel)".replace(",", ".") if _relevante(h, a) else ""
+        for h, a in zip(emb_ha, car["area_ha"])]
     # informações que não contam como irregularidade
     car["dentro_de_uc"] = _nomes_dentro(car, uc_permite, uc_perm_ha)
     car["verificar"] = [
@@ -553,7 +612,7 @@ def executar() -> dict:
             falhas[chave] = str(e)[:300]
             return None
 
-    for chave in ("ti", "uc", "fp"):
+    for chave in ("ti", "uc", "fp", "emb"):
         bruto = carregar_seguro(chave)
         if bruto is None:
             camadas[chave] = None
@@ -576,7 +635,7 @@ def executar() -> dict:
     bruto_car = carregar_seguro("car")
     if bruto_car is not None:
         car = recortar_e_simplificar(padronizar_car(bruto_car), FONTES["car"]["simplificar"])
-        car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"))
+        car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
         publicar(arm, "car", car, falhas)
         camadas["car"] = car
         resumo["car"] = len(car)

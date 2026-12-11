@@ -25,6 +25,11 @@ def ambiente(tmp_path, monkeypatch):
     # o teste nunca acessa o SICAR, mesmo com CAR_UFS/CAR_MUNICIPIOS no .env
     monkeypatch.setenv("CAR_UFS", "")
     monkeypatch.setenv("CAR_MUNICIPIOS", "")
+    monkeypatch.setattr(t, "_paginas_embargos", lambda: [])  # nem o Ibama
+    _salvar(brutos / "emb", "emb", gpd.GeoDataFrame(
+        {"objectid": [1], "num_tad": ["123456"], "serie_tad": ["E"], "dat_embargo": [1704067200000],
+         "des_infracao": ["Desmatar sem autorização"], "qtd_area_embargada": [80.5], "uf": ["PA"], "municipio": ["Teste"]},
+        geometry=[box(X + 0.85, Y, X + 0.95, Y + 0.05)], crs="EPSG:4674"))
     _salvar(brutos / "ti", "ti", gpd.GeoDataFrame(
         {"TERRAI_NOM": ["TI Teste"], "ETNIA_NOME": ["Povo Teste"], "FASE_TI": ["Homologada"], "UF_SIGLA": ["PA"]},
         geometry=[box(X, Y, X + 0.1, Y + 0.1)], crs="EPSG:4674"))
@@ -52,7 +57,7 @@ def test_padronizar_fp_identifica_nao_destinada():
 
 def test_ponta_a_ponta(ambiente):
     status = t.executar()
-    assert status["feicoes"] == {"ti": 1, "uc": 1, "fp": 2, "car": 3, "car_com_sobreposicao": 2}
+    assert status["feicoes"] == {"ti": 1, "uc": 1, "fp": 2, "emb": 1, "car": 3, "car_com_sobreposicao": 2}
     assert status["falhas"] == {}
     assert status["fp_por_destinacao"] == {"Não destinada": 1, "Destinada": 1}
     car = json.loads((ambiente / "territorios" / "car.geojson").read_text(encoding="utf-8"))
@@ -188,3 +193,14 @@ def test_apa_nao_conta_como_sobreposicao(ambiente):
     pa1 = next(f["properties"] for f in car["features"] if f["properties"]["codigo"] == "PA-1")
     assert pa1["risco"] == 40 and pa1["motivo_risco"].startswith("terra pública")
     assert pa3["dentro_de_uc"] == "APA Triunfo Teste" and pa3["uc_ha"] == 0
+
+
+def test_embargos_sem_dados_pessoais_e_cruzamento(ambiente):
+    t.executar()
+    emb = json.loads((ambiente / "territorios" / "embargos.geojson").read_text(encoding="utf-8"))
+    p = emb["features"][0]["properties"]
+    assert p["termo"] == "123456-E" and p["data_embargo"] == "2024-01-01" and p["area_embargada_ha"] == 80.5
+    assert not {"nome_embargado", "cpf_cnpj_embargado", "nome_imovel"} & set(p)
+    car = json.loads((ambiente / "territorios" / "car.geojson").read_text(encoding="utf-8"))
+    pa3 = next(f["properties"] for f in car["features"] if f["properties"]["codigo"] == "PA-3")
+    assert pa3["embargo_ibama"].endswith("do imóvel)")

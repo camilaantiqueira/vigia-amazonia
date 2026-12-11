@@ -20,7 +20,8 @@ Gravidade (0 a 100), medida pelo fogo, nunca pelo tipo de terreno:
 Incêndio que começou nas últimas 6 h recebe a etiqueta NOVO, seja qual for a nota.
 
 O lugar (terra indígena, UC, floresta pública, CAR) entra como contexto, sem mudar
-a nota. Incêndio grave sobre imóvel do CAR em terra pública vira prioridade máxima.
+a nota. Incêndio grave sobre imóvel do CAR em terra pública, ou dentro de área embargada
+pelo Ibama, vira prioridade máxima.
 
 Entrada: fogo/focos_48h.geojson (pipeline fogo) e, se existirem, as camadas de
 territorios/. Saída: incendios/incendios.geojson, incendios.pmtiles, por_imovel.json
@@ -221,7 +222,7 @@ def cobertura_car(car: gpd.GeoDataFrame | None, crs) -> object | None:
     return shapely.union_all(contornos).buffer(2000)
 
 
-def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None) -> gpd.GeoDataFrame:
+def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=None) -> gpd.GeoDataFrame:
     """Onde cada incêndio está. Só informação: não muda a gravidade."""
     inc = inc.copy()
     inc["terra_indigena"] = _nomes(inc, ti)
@@ -231,6 +232,8 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None) -> gpd.
     inc["uc_outras"] = _nomes(inc, uc_out)
     fp_b = fp[fp["destinacao"] == "Não destinada"] if fp is not None and "destinacao" in fp else None
     inc["floresta_nao_destinada"] = _nomes(inc, fp_b).map(lambda s: "Sim" if s else "")
+    # área embargada não pode ser usada: fogo ali é descumprimento do embargo
+    inc["area_embargada"] = _nomes(inc, emb, campo="termo") if emb is not None and "termo" in emb else ""
 
     por_imovel: dict[str, list] = {}
     area_car = cobertura_car(car, inc.crs)
@@ -255,6 +258,8 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None) -> gpd.
             partes.append(f"Terra indígena: {r.terra_indigena}")
         if r.uc_dominio_publico:
             partes.append(f"UC de domínio público: {r.uc_dominio_publico}")
+        if r.area_embargada:
+            partes.append(f"Área embargada pelo Ibama (termo {r.area_embargada})")
         if r.floresta_nao_destinada:
             partes.append("Floresta pública não destinada")
         if r.imoveis_car:
@@ -267,12 +272,14 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None) -> gpd.
             partes.append("CAR não carregado nesta região")
         elif not r.imoveis_car:
             partes.append("Nenhum imóvel do CAR")
-        if not (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada or r.uc_outras):
+        if not (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada or r.uc_outras or r.area_embargada):
             partes.insert(0, "Fora de terra indígena, UC e floresta pública não destinada")
         return "; ".join(partes)
 
     inc["onde"] = inc.apply(onde, axis=1)
-    inc["prioridade_maxima"] = (inc["gravidade"] >= GRAVIDADE_ALTA) & (inc["imoveis_car_terra_publica"] > 0)
+    # grave E (sobre imóvel do CAR em terra pública OU dentro de área embargada)
+    inc["prioridade_maxima"] = (inc["gravidade"] >= GRAVIDADE_ALTA) & (
+        (inc["imoveis_car_terra_publica"] > 0) | (inc["area_embargada"] != ""))
     inc.attrs["por_imovel"] = por_imovel
     return inc
 
@@ -310,7 +317,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     df["incendio"] = agrupar(df)
     med = medir(df, int(agora.timestamp() * 1000))
     inc = _desenhar(med)
-    inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"))
+    inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"), camadas.get("emb"))
     por_imovel = inc.attrs.get("por_imovel", {})
     inc["estado"] = inc["horas_desde_ultima"].map(_situacao)
     inc["fase"] = inc["horas_desde_ultima"].map(_fase)
@@ -323,7 +330,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     por_imovel = {cod: [grav, ids.get(n, "")] for cod, (grav, n) in por_imovel.items()}
     colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "onde", "area_ha", "celulas",
                "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "duracao_h",
-               "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada", "imoveis_car",
+               "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada", "area_embargada", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
     return inc, por_imovel
@@ -340,7 +347,7 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
     agora = agora or datetime.now(timezone.utc)
     focos = arm.ler_json(CHAVE_FOCOS) or {"features": []}
     camadas = {k: _ler_camada(arm, f"territorios/{arq}.geojson")
-               for k, arq in (("ti", "ti"), ("uc", "uc"), ("fp", "florestas_publicas"), ("car", "car"))}
+               for k, arq in (("ti", "ti"), ("uc", "uc"), ("fp", "florestas_publicas"), ("car", "car"), ("emb", "embargos"))}
     inc, por_imovel = calcular(focos, agora, camadas)
 
     gj = json.loads(inc.to_json(drop_id=True, ensure_ascii=False)) if len(inc) else {"type": "FeatureCollection", "features": []}
