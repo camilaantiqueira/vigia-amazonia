@@ -50,7 +50,7 @@ def test_gravidade_cresce_com_extensao_e_espalhamento():
     assert len(gdf) == 2
     g, p = gdf.iloc[0], gdf.iloc[1]
     assert g["gravidade"] == 100 and g["celulas"] == 100
-    assert p["gravidade"] < 10 and not p["novo"] and "apagado" in p["estado"]
+    assert p["gravidade"] < 20 and not p["novo"] and "apagado" in p["estado"]
     assert g["fase"] == "ativo" and p["fase"] == "apagado"
 
 
@@ -106,7 +106,31 @@ def test_contexto_diferencia_sem_car_de_car_nao_baixado():
     fs = [foco(-52.05, -6.65, 1),   # dentro da área onde o CAR foi baixado, mas fora dos imóveis
           foco(-45.0, -3.0, 1)]     # longe: CAR não baixado
     gdf, _ = inc.calcular(colecao(fs), AGORA, {"car": car})
-    perto = gdf[gdf["onde"].str.contains("Nenhum imóvel")]
+    perto = gdf[gdf["onde"] == "Situação da terra não verificada"]  # CAR baixado aqui, sem imóvel no local
     longe = gdf[gdf["onde"].str.contains("CAR não carregado")]
     assert len(perto) == 1 and len(longe) == 1
-    assert longe.iloc[0]["onde"].startswith("Fora de terra indígena")
+    assert longe.iloc[0]["onde"] == "Situação da terra não verificada; CAR não carregado nesta região"
+
+
+def test_fogo_sobre_imovel_nunca_diz_car_nao_carregado():
+    car = gpd.GeoDataFrame({"codigo": ["PA-1507300-A"], "risco": [0]}, geometry=[box(-52.01, -6.61, -51.99, -6.59)], crs="EPSG:4326")
+    longe = gpd.GeoDataFrame({"uf": ["PA"]}, geometry=[box(-40, -10, -39.9, -9.9)], crs="EPSG:4326")  # cobertura errada de propósito
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 1)]), AGORA, {"car": car, "car_cobertura": longe})
+    assert "CAR não carregado" not in gdf.iloc[0]["onde"] and "1 imóvel(is) do CAR" in gdf.iloc[0]["onde"]
+
+
+def test_mesmo_lugar_ate_48h_e_um_incendio_so():
+    # visto há 30 h e de novo há 1 h no mesmo ponto (nuvens no meio): um incêndio, não novo
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 30), foco(-52.0, -6.6, 1)]), AGORA)
+    assert len(gdf) == 1 and not gdf.iloc[0]["novo"] and gdf.iloc[0]["duracao_h"] == 29
+    # vizinho (outra célula, ~700 m), também 29 h depois: continua separado (regra das 24 h)
+    gdf2, _ = inc.calcular(colecao([foco(-52.0, -6.6, 30), foco(-52.0 + 2 * D, -6.6, 1)]), AGORA)
+    assert len(gdf2) == 2
+
+
+def test_nota_cai_aos_poucos_sem_degrau_nas_6h():
+    assert inc.pontos_ativo(5.9) == inc.pontos_ativo(6) == 35
+    assert 33 < inc.pontos_ativo(7) < 35          # 1 h depois: quase igual, não despenca para 15
+    assert inc.pontos_ativo(24) == 15 and inc.pontos_ativo(48) == 0
+    seq = [inc.pontos_ativo(h) for h in range(0, 49)]
+    assert all(a >= b for a, b in zip(seq, seq[1:]))  # nunca sobe com o tempo

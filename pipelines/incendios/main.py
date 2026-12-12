@@ -11,10 +11,11 @@ infla o número. Aqui os focos viram incêndios:
      cedo e confirmar que o fogo continua ativo. Só entram na extensão quando o incêndio
      ainda não foi visto pelo VIIRS, e aí contam como uma célula por pixel de 1 km.
 2. Focos próximos (distância compatível com o tamanho do pixel de cada satélite) com
-   até 24 h de diferença pertencem ao mesmo incêndio.
+   até 24 h de diferença pertencem ao mesmo incêndio; no mesmo quadradinho de 375 m,
+   até 48 h (o fogo pode ter seguido queimando sob nuvens, sem ser visto).
 
 Gravidade (0 a 100), medida pelo fogo, nunca pelo tipo de terreno:
-   ativo agora   visto há até 6 h: +35; entre 6 e 24 h: +15
+   ativo agora   visto há até 6 h: +35; depois cai aos poucos (15 em 24 h, 0 em 48 h)
    extensão      células queimando, escala que cresce rápido no começo: até +40
    crescimento   células novas nas últimas 6 h (fogo se espalhando): até +25
 Incêndio que começou nas últimas 6 h recebe a etiqueta NOVO, seja qual for a nota.
@@ -48,7 +49,8 @@ log = logging.getLogger("incendios")
 CRS_METROS = "EPSG:5880"  # Brasil Policônica
 CELULA_M = 375.0
 PIXEL_M = {"viirs": 375.0, "1km": 1000.0, "geo": 2000.0}
-JANELA_LIGACAO_H = 24
+JANELA_LIGACAO_H = 24        # fogo se espalhando: focos perto, com até 24 h entre eles
+JANELA_MESMO_LUGAR_H = 48    # mesmo quadradinho de 375 m: até 48 h (fogo que seguiu sob nuvens)
 HORA = 3600 * 1000  # em milissegundos
 
 PESO_ATIVO_6H, PESO_ATIVO_24H = 35, 15
@@ -77,8 +79,18 @@ def _escala(n: int, maximo: int) -> float:
     return min(1.0, math.log1p(n) / math.log1p(maximo)) if n > 0 else 0.0
 
 
+def pontos_ativo(horas: float) -> float:
+    """Pontos por estar ativo, caindo aos poucos (sem degrau na marca das 6 h):
+    até 6 h: 35; de 6 a 24 h: de 35 a 15; de 24 a 48 h: de 15 a 0."""
+    if horas <= 6:
+        return PESO_ATIVO_6H
+    if horas <= 24:
+        return PESO_ATIVO_6H - (PESO_ATIVO_6H - PESO_ATIVO_24H) * (horas - 6) / 18
+    return max(0.0, PESO_ATIVO_24H * (1 - (horas - 24) / 24))
+
+
 def gravidade(horas_desde_ultima: float, celulas: int, celulas_novas_6h: int) -> int:
-    ativo = PESO_ATIVO_6H if horas_desde_ultima <= 6 else PESO_ATIVO_24H if horas_desde_ultima <= 24 else 0
+    ativo = pontos_ativo(horas_desde_ultima)
     ext = PESO_EXTENSAO * _escala(celulas, CELULAS_EXTENSAO_MAX)
     cresc = PESO_CRESCIMENTO * _escala(celulas_novas_6h, CELULAS_CRESCIMENTO_MAX)
     return int(round(ativo + ext + cresc))
@@ -105,21 +117,27 @@ class _Grupos:
 def agrupar(focos: pd.DataFrame) -> np.ndarray:
     """Recebe x, y (metros), t (ms), sensor; devolve o número do incêndio de cada foco.
 
-    Dois focos se ligam se estão a menos de 0,75 × (pixel A + pixel B) e com no
-    máximo 24 h de diferença. Usa uma grade de busca para não comparar todos com todos.
+    Dois focos se ligam (são do mesmo incêndio) se:
+      - estão a menos de 0,75 × (pixel A + pixel B) e com até 24 h de diferença
+        (fogo se espalhando), ou
+      - caem no mesmo quadradinho de 375 m, com até 48 h de diferença. Satélite não vê
+        fogo através de nuvem espessa: sem esta regra, um fogo que continuou queimando
+        sob um dia inteiro de nuvens apareceria como dois incêndios.
+    Usa uma grade de busca para não comparar todos com todos.
     """
     n = len(focos)
     if n == 0:
         return np.array([], dtype=int)
     x, y, t = focos["x"].to_numpy(), focos["y"].to_numpy(), focos["t"].to_numpy()
     raio = focos["sensor"].map(PIXEL_M).to_numpy() * 0.75
+    cx, cy = np.floor(x / CELULA_M).astype(np.int64), np.floor(y / CELULA_M).astype(np.int64)
     passo = max(PIXEL_M.values()) * 1.5  # maior distância de ligação possível
     gx, gy = np.floor(x / passo).astype(int), np.floor(y / passo).astype(int)
     baldes = defaultdict(list)
     for i, chave in enumerate(zip(gx, gy)):
         baldes[chave].append(i)
     g = _Grupos(n)
-    janela = JANELA_LIGACAO_H * HORA
+    janela, janela_lugar = JANELA_LIGACAO_H * HORA, JANELA_MESMO_LUGAR_H * HORA
     for (bx, by), membros in baldes.items():
         vizinhos = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in baldes.get((bx + dx, by + dy), ())]
         viz = np.array(vizinhos)
@@ -128,7 +146,10 @@ def agrupar(focos: pd.DataFrame) -> np.ndarray:
             if not len(cand):
                 continue
             d = np.hypot(x[cand] - x[i], y[cand] - y[i])
-            ok = (d <= raio[cand] + raio[i]) & (np.abs(t[cand] - t[i]) <= janela)
+            dt = np.abs(t[cand] - t[i])
+            espalhando = (d <= raio[cand] + raio[i]) & (dt <= janela)
+            mesmo_lugar = (cx[cand] == cx[i]) & (cy[cand] == cy[i]) & (dt <= janela_lugar)
+            ok = espalhando | mesmo_lugar
             for j in cand[ok]:
                 g.unir(i, int(j))
     raizes = np.array([g.raiz(i) for i in range(n)])
@@ -222,7 +243,8 @@ def cobertura_car(car: gpd.GeoDataFrame | None, crs) -> object | None:
     return shapely.union_all(contornos).buffer(2000)
 
 
-def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=None) -> gpd.GeoDataFrame:
+def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=None,
+             cobertura: gpd.GeoDataFrame | None = None) -> gpd.GeoDataFrame:
     """Onde cada incêndio está. Só informação: não muda a gravidade."""
     inc = inc.copy()
     inc["terra_indigena"] = _nomes(inc, ti)
@@ -236,7 +258,12 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
     inc["area_embargada"] = _nomes(inc, emb, campo="termo") if emb is not None and "termo" in emb else ""
 
     por_imovel: dict[str, list] = {}
-    area_car = cobertura_car(car, inc.crs)
+    # onde o CAR foi baixado: o contorno pronto (territorios/car/cobertura.geojson) ou, sem ele,
+    # calculado a partir dos imóveis recebidos
+    if cobertura is not None and not cobertura.empty:
+        area_car = shapely.union_all(cobertura.to_crs(inc.crs).geometry.values)
+    else:
+        area_car = cobertura_car(car, inc.crs)
     inc["car_carregado"] = inc.geometry.intersects(area_car) if area_car is not None else False
     inc["imoveis_car"] = 0
     inc["imoveis_car_terra_publica"] = 0
@@ -267,13 +294,13 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
             partes.append(f"{r.imoveis_car} imóvel(is) do CAR{extra}")
         if r.uc_outras:
             partes.append(f"Dentro de: {r.uc_outras}")
-        if not r.car_carregado:
+        protegida = r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada or r.uc_outras or r.area_embargada
+        if not protegida and not r.imoveis_car:
+            # o mapa não sabe de quem é a terra: dizer isso, sem adivinhar
+            partes.insert(0, "Situação da terra não verificada")
+        if not (r.car_carregado or r.imoveis_car):  # se o fogo toca um imóvel, o CAR dali está carregado
             # não dá para dizer que não há imóvel aqui: o CAR desta região não foi baixado
             partes.append("CAR não carregado nesta região")
-        elif not r.imoveis_car:
-            partes.append("Nenhum imóvel do CAR")
-        if not (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada or r.uc_outras or r.area_embargada):
-            partes.insert(0, "Fora de terra indígena, UC e floresta pública não destinada")
         return "; ".join(partes)
 
     inc["onde"] = inc.apply(onde, axis=1)
@@ -302,6 +329,43 @@ def focos_para_tabela(gj: dict) -> pd.DataFrame:
     return df
 
 
+def mascara_dos_focos(focos_gj: dict, passo: float = 0.05):
+    """Quadradinhos de ~5 km em volta dos focos: só o CAR dessa área precisa ser lido."""
+    celulas = set()
+    for f in focos_gj.get("features", []):
+        g = f.get("geometry") or {}
+        if g.get("type") == "Point":
+            x, y = g["coordinates"][:2]
+            celulas.add((math.floor(x / passo), math.floor(y / passo)))
+    if not celulas:
+        return None
+    return shapely.union_all([shapely.box(cx * passo, cy * passo, (cx + 1) * passo, (cy + 1) * passo) for cx, cy in celulas])
+
+
+def ler_car_dos_estados(arm, mascara) -> gpd.GeoDataFrame | None:
+    """Lê, de cada estado publicado, só os imóveis do CAR que tocam a área com fogo."""
+    import tempfile
+    from pathlib import Path
+
+    import pyogrio
+
+    estados = arm.ler_json("territorios/car/estados.json") or {}
+    partes = []
+    for uf in sorted(estados):
+        dados = arm.ler(f"territorios/car/{uf}.gpkg")
+        if not dados:
+            continue
+        with tempfile.TemporaryDirectory() as pasta:
+            arq = Path(pasta) / f"{uf}.gpkg"
+            arq.write_bytes(dados)
+            g = pyogrio.read_dataframe(arq, layer="car", columns=["codigo", "risco"], mask=mascara)
+        if len(g):
+            partes.append(g.to_crs("EPSG:4326"))
+    if not partes:
+        return None
+    return gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), geometry="geometry", crs="EPSG:4326")
+
+
 def _ler_camada(arm, chave):
     gj = arm.ler_json(chave)
     if not gj or not gj.get("features"):
@@ -317,7 +381,8 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     df["incendio"] = agrupar(df)
     med = medir(df, int(agora.timestamp() * 1000))
     inc = _desenhar(med)
-    inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"), camadas.get("emb"))
+    inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"), camadas.get("emb"),
+                   camadas.get("car_cobertura"))
     por_imovel = inc.attrs.get("por_imovel", {})
     inc["estado"] = inc["horas_desde_ultima"].map(_situacao)
     inc["fase"] = inc["horas_desde_ultima"].map(_fase)
@@ -329,7 +394,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     ids = dict(zip(inc["incendio"], inc["id"]))
     por_imovel = {cod: [grav, ids.get(n, "")] for cod, (grav, n) in por_imovel.items()}
     colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "onde", "area_ha", "celulas",
-               "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "duracao_h",
+               "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "horas_desde_ultima", "duracao_h",
                "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada", "area_embargada", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
@@ -347,7 +412,10 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
     agora = agora or datetime.now(timezone.utc)
     focos = arm.ler_json(CHAVE_FOCOS) or {"features": []}
     camadas = {k: _ler_camada(arm, f"territorios/{arq}.geojson")
-               for k, arq in (("ti", "ti"), ("uc", "uc"), ("fp", "florestas_publicas"), ("car", "car"), ("emb", "embargos"))}
+               for k, arq in (("ti", "ti"), ("uc", "uc"), ("fp", "florestas_publicas"), ("emb", "embargos"))}
+    mascara = mascara_dos_focos(focos)
+    camadas["car"] = ler_car_dos_estados(arm, mascara) if mascara is not None else None
+    camadas["car_cobertura"] = _ler_camada(arm, "territorios/car/cobertura.geojson")
     inc, por_imovel = calcular(focos, agora, camadas)
 
     gj = json.loads(inc.to_json(drop_id=True, ensure_ascii=False)) if len(inc) else {"type": "FeatureCollection", "features": []}

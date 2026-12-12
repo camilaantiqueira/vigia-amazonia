@@ -16,6 +16,11 @@ def _salvar(pasta, nome, gdf):
     gdf.to_file(pasta / f"{nome}.gpkg", driver="GPKG")
 
 
+def _car(ambiente, uf="PA"):
+    """CAR publicado de um estado, como GeoJSON (o pipeline grava um GeoPackage por estado)."""
+    return json.loads(gpd.read_file(ambiente / "territorios" / "car" / f"{uf}.gpkg").to_json())
+
+
 @pytest.fixture
 def ambiente(tmp_path, monkeypatch):
     brutos = tmp_path / "brutos"
@@ -26,6 +31,7 @@ def ambiente(tmp_path, monkeypatch):
     monkeypatch.setenv("CAR_UFS", "")
     monkeypatch.setenv("CAR_MUNICIPIOS", "")
     monkeypatch.setattr(t, "_paginas_embargos", lambda: [])  # nem o Ibama
+    monkeypatch.setattr(t, "publicar_estados", lambda arm, falhas: None)  # nem o IBGE
     _salvar(brutos / "emb", "emb", gpd.GeoDataFrame(
         {"objectid": [1], "num_tad": ["123456"], "serie_tad": ["E"], "dat_embargo": [1704067200000],
          "des_infracao": ["Desmatar sem autorização"], "qtd_area_embargada": [80.5], "uf": ["PA"], "municipio": ["Teste"]},
@@ -60,7 +66,7 @@ def test_ponta_a_ponta(ambiente):
     assert status["feicoes"] == {"ti": 1, "uc": 1, "fp": 2, "emb": 1, "car": 3, "car_com_sobreposicao": 2}
     assert status["falhas"] == {}
     assert status["fp_por_destinacao"] == {"Não destinada": 1, "Destinada": 1}
-    car = json.loads((ambiente / "territorios" / "car.geojson").read_text(encoding="utf-8"))
+    car = _car(ambiente)
     por_codigo = {f["properties"]["codigo"]: f["properties"] for f in car["features"]}
     assert por_codigo["PA-1"]["sobreposicao"].startswith("Terra indígena")
     assert 45 <= por_codigo["PA-1"]["ti_ha"] / por_codigo["PA-1"]["area_ha"] * 100 <= 55
@@ -159,14 +165,23 @@ def test_le_shapefile_com_letra_cortada_no_fim_do_campo(tmp_path):
 
 
 def test_gera_pmtiles_e_indice(ambiente):
-    t.executar()
-    for nome in ("ti", "uc", "florestas_publicas", "car"):
+    status = t.executar()
+    for nome in ("ti", "uc", "florestas_publicas", "embargos"):
         arq = ambiente / "territorios" / f"{nome}.pmtiles"
         assert arq.is_file() and arq.read_bytes()[:7] == b"PMTiles"
-    idx = json.loads((ambiente / "territorios" / "indice.json").read_text(encoding="utf-8"))
-    linha = next(r for r in idx["car"] if r[0] == "PA-1")
+    # CAR: um conjunto de arquivos por estado
+    pasta = ambiente / "territorios" / "car"
+    assert (pasta / "PA.pmtiles").read_bytes()[:7] == b"PMTiles"
+    idx = json.loads((pasta / "PA_indice.json").read_text(encoding="utf-8"))
+    linha = next(r for r in idx if r[0] == "PA-1")
     assert linha[3] == 40 and linha[4] == 1 and len(linha) == 10
-    assert idx["ti"][0][0] == "TI Teste"
+    estados = json.loads((pasta / "estados.json").read_text(encoding="utf-8"))
+    assert estados["PA"]["imoveis"] == 3 and estados["PA"]["com_sobreposicao"] == 2 and len(estados["PA"]["caixa"]) == 4
+    cob = json.loads((pasta / "cobertura.geojson").read_text(encoding="utf-8"))
+    assert cob["features"] and cob["features"][0]["properties"]["uf"] == "PA"
+    assert status["car_por_uf"] == {"PA": 3}
+    principal = json.loads((ambiente / "territorios" / "indice.json").read_text(encoding="utf-8"))
+    assert "car" not in principal and principal["ti"][0][0] == "TI Teste"
 
 
 def test_regime_uc():
@@ -186,7 +201,7 @@ def test_apa_nao_conta_como_sobreposicao(ambiente):
         {"NOME_UC": ["APA Triunfo Teste", "Parque Teste"], "CATEGORIA": ["Área de Proteção Ambiental", "Parque"]},
         geometry=[box(X + 0.84, Y - 0.01, X + 0.96, Y + 0.06), box(X + 0.3, Y, X + 0.4, Y + 0.1)], crs="EPSG:4674"))
     t.executar()
-    car = json.loads((ambiente / "territorios" / "car.geojson").read_text(encoding="utf-8"))
+    car = _car(ambiente)
     pa3 = next(f["properties"] for f in car["features"] if f["properties"]["codigo"] == "PA-3")
     assert pa3["sobreposicao"] == "Nenhuma" and pa3["risco"] == 15
     assert pa3["motivo_risco"] == "dentro de APA, ARIE ou RPPN (+15)"
@@ -201,6 +216,59 @@ def test_embargos_sem_dados_pessoais_e_cruzamento(ambiente):
     p = emb["features"][0]["properties"]
     assert p["termo"] == "123456-E" and p["data_embargo"] == "2024-01-01" and p["area_embargada_ha"] == 80.5
     assert not {"nome_embargado", "cpf_cnpj_embargado", "nome_imovel"} & set(p)
-    car = json.loads((ambiente / "territorios" / "car.geojson").read_text(encoding="utf-8"))
+    car = _car(ambiente)
     pa3 = next(f["properties"] for f in car["features"] if f["properties"]["codigo"] == "PA-3")
     assert pa3["embargo_ibama"].endswith("do imóvel)")
+
+
+def test_car_de_dois_estados_sai_separado(ambiente, monkeypatch):
+    def pagina(pasta, cod, uf, x):
+        pasta.mkdir(parents=True, exist_ok=True)
+        gj = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"cod_imovel": cod, "status_imovel": "AT", "uf": uf},
+              "geometry": {"type": "Polygon", "coordinates": [[[x, -3.0], [x + 0.01, -3.0], [x + 0.01, -2.99], [x, -3.0]]]}}]}
+        (pasta / "p_0000000.geojson").write_text(json.dumps(gj), encoding="utf-8")
+        return pasta / "p_0000000.geojson"
+
+    wfs = t.PASTA_BRUTOS / "car" / "wfs"
+    paginas = [pagina(wfs / "pa_1507300", "PA-1507300-X", "PA", -52.0), pagina(wfs / "ma_2108256", "MA-2108256-Y", "MA", -45.0)]
+    monkeypatch.setattr(t, "_paginas_car", lambda: paginas)
+    status = t.executar()
+    assert status["car_por_uf"] == {"MA": 1, "PA": 4}  # PA: 3 do arquivo manual + 1 do SICAR
+    assert {f["properties"]["codigo"] for f in _car(ambiente, "MA")["features"]} == {"MA-2108256-Y"}
+    estados = json.loads((ambiente / "territorios" / "car" / "estados.json").read_text(encoding="utf-8"))
+    assert set(estados) == {"PA", "MA"}
+
+
+def test_incendios_usam_o_car_por_estado(ambiente):
+    from datetime import datetime, timezone
+
+    agora_ms = int(datetime.now(timezone.utc).timestamp() * 1000) - 3600 * 1000
+    focos = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [X + 0.06 + i * 0.0034, Y + 0.02]},
+         "properties": {"satelite": "NOAA-20", "t": agora_ms}} for i in range(6)]
+        + [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-40.0, -8.0]},  # longe do CAR
+            "properties": {"satelite": "NOAA-20", "t": agora_ms}}]}
+    saida = ambiente / "fogo"
+    saida.mkdir(parents=True, exist_ok=True)
+    (saida / "focos_48h.geojson").write_text(json.dumps(focos), encoding="utf-8")
+    t.executar()  # no fim, recalcula os incêndios lendo territorios/car/PA.gpkg
+    por_imovel = json.loads((ambiente / "incendios" / "por_imovel.json").read_text(encoding="utf-8"))
+    assert "PA-1" in por_imovel
+    inc = json.loads((ambiente / "incendios" / "incendios.geojson").read_text(encoding="utf-8"))
+    ondes = [f["properties"]["onde"] for f in inc["features"]]
+    assert any("imóvel(is) do CAR" in o for o in ondes)
+    assert "Situação da terra não verificada; CAR não carregado nesta região" in ondes
+
+
+def test_limites_dos_estados(tmp_path):
+    from territorios import limites_estados as le
+
+    def falso(url):
+        return {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"codarea": "15"}, "geometry": box(-58, -10, -46, 2).__geo_interface__},
+            {"type": "Feature", "properties": {"codarea": "21"}, "geometry": box(-48, -10, -41, -1).__geo_interface__}]}
+
+    g = le.estados(le.baixar_malha(tmp_path, baixar=falso))
+    pa = g[g["uf"] == "PA"].iloc[0]
+    assert pa["nome"] == "Pará" and json.loads(pa["caixa"])[0] == -58 and -58 < pa["rotulo_x"] < -46
+    assert (tmp_path / "estados.geojson").is_file()

@@ -13,7 +13,7 @@ Para usar um arquivo mais novo que o do link, coloque-o em pipelines/dados_bruto
 (.zip, .shp, .gpkg ou .geojson): ele tem prioridade sobre o download.
 
 Saída (pasta local ou R2): territorios/ti.geojson, uc.geojson, florestas_publicas.geojson,
-car.geojson e status.json. Cada imóvel do CAR traz a área sobreposta a terra indígena,
+car/<UF>.* (um conjunto por estado) e status.json. Cada imóvel do CAR traz a área sobreposta a terra indígena,
 unidade de conservação e floresta pública não destinada, e o risco fundiário. O fogo em cada
 imóvel vem do pipeline de incêndios (incendios/por_imovel.json), atualizado a cada 30 minutos.
 
@@ -207,15 +207,96 @@ def carregar(chave: str) -> gpd.GeoDataFrame | None:
         locais += _paginas_embargos()
     if locais:
         log.info("%s: lendo %d arquivo(s) de %s", chave, len(locais), PASTA_BRUTOS / chave)
-        partes = [_ler(p) for p in locais]
-    elif FONTES[chave]["url"]:
-        partes = [_ler(_baixar(chave, FONTES[chave]["url"]))]
-    else:
-        log.warning("%s: nenhum arquivo em %s; camada ignorada.", chave, PASTA_BRUTOS / chave)
-        return None
-    partes = [_minusculas(p.to_crs("EPSG:4326")) for p in partes]
+        return _juntar(locais)
+    if FONTES[chave]["url"]:
+        return _juntar([_baixar(chave, FONTES[chave]["url"])])
+    log.warning("%s: nenhum arquivo em %s; camada ignorada.", chave, PASTA_BRUTOS / chave)
+    return None
+
+
+def _juntar(arquivos: list[Path]) -> gpd.GeoDataFrame:
+    partes = [_minusculas(_ler(p).to_crs("EPSG:4326")) for p in arquivos]
     gdf = gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), geometry="geometry", crs="EPSG:4326")
     return gdf[~shapely.is_missing(gdf.geometry.values) & ~shapely.is_empty(gdf.geometry.values)]
+
+
+# ---------- CAR por estado ----------
+# Cada estado é processado e publicado separado: territorios/car/<UF>.pmtiles (mapa),
+# <UF>_indice.json (busca e painel), <UF>.gpkg (para os incêndios), mais
+# territorios/car/estados.json (lista para o painel) e cobertura.geojson (onde há CAR).
+# Assim o mapa carrega só o estado escolhido, e um estado grande não estoura a memória.
+
+def _uf_da_pasta(p: Path) -> str:
+    """dados_brutos/car/wfs/pa_1507300/p_0000000.geojson -> PA"""
+    return p.parent.name.split("_")[0].upper()
+
+
+def fontes_car() -> dict[str, list[Path]]:
+    """Arquivos do CAR agrupados por estado. Arquivos baixados à mão ficam em '?'."""
+    grupos: dict[str, list[Path]] = {}
+    for p in _paginas_car():
+        grupos.setdefault(_uf_da_pasta(p), []).append(p)
+    manuais = _arquivos_locais("car")
+    if manuais:
+        grupos["?"] = manuais
+    return grupos
+
+
+def _uf_dos_imoveis(car: gpd.GeoDataFrame) -> pd.Series:
+    """UF de cada imóvel: coluna uf quando é uma sigla; senão, o início do código (PA-1507300-...)."""
+    uf = car["uf"].astype(str).str.upper().str.strip()
+    do_codigo = car["codigo"].astype(str).str.split("-").str[0].str.upper()
+    return uf.where(uf.str.fullmatch(r"[A-Z]{2}"), do_codigo)
+
+
+def _municipio_do_codigo(codigo: pd.Series) -> pd.Series:
+    return codigo.astype(str).str.split("-").str[1].fillna("")
+
+
+def cobertura_municipios(car: gpd.GeoDataFrame, uf: str) -> gpd.GeoDataFrame:
+    """Contorno aproximado de cada município com CAR carregado (a partir de pontos dos imóveis)."""
+    # os 4 cantos de cada imóvel (e não só um ponto): o contorno chega até a borda dos imóveis
+    caixas = car.to_crs(CRS_AREA).geometry.envelope
+    mun = _municipio_do_codigo(car["codigo"])
+    linhas = []
+    for m, grupo in caixas.groupby(mun):
+        if not m:
+            continue
+        cantos = shapely.get_coordinates(grupo.values)
+        casca = shapely.concave_hull(shapely.multipoints(cantos), ratio=0.3).buffer(2000)
+        linhas.append({"uf": uf, "municipio_ibge": m, "geometry": casca})
+    if not linhas:
+        return gpd.GeoDataFrame(columns=["uf", "municipio_ibge", "geometry"], geometry="geometry", crs="EPSG:4326")
+    return gpd.GeoDataFrame(linhas, geometry="geometry", crs=CRS_AREA).to_crs("EPSG:4326")
+
+
+def indice_car(car: gpd.GeoDataFrame) -> list:
+    c = car.geometry.representative_point()
+    return [[r.codigo, round(p.x, 5), round(p.y, 5), int(r.risco), int(r.sobreposicao != "Nenhuma"),
+             0, *_caixa(r.geometry)]  # posição 5 reservada
+            for r, p in zip(car.itertuples(), c)]
+
+
+def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> None:
+    import tempfile
+
+    import pyogrio
+
+    from common.blocos import gerar_pmtiles
+
+    base = f"territorios/car/{uf}"
+    try:
+        zmin, zmax = FONTES["car"]["zoom"]
+        arm.gravar(f"{base}.pmtiles", gerar_pmtiles(car, "car", zmin, zmax), "application/vnd.pmtiles", cache_segundos=3600)
+    except Exception as e:
+        log.warning("car %s: não consegui gerar o PMTiles (%s)", uf, e)
+        falhas[f"car_{uf}_pmtiles"] = str(e)[:300]
+    arm.gravar_json(f"{base}_indice.json", indice_car(car), cache_segundos=3600)
+    # GeoPackage: todos os atributos, com índice espacial; os incêndios leem só a área com fogo
+    with tempfile.TemporaryDirectory() as pasta:
+        arq = Path(pasta) / f"{uf}.gpkg"
+        pyogrio.write_dataframe(car.to_crs("EPSG:4326"), arq, layer="car", driver="GPKG", encoding="UTF-8")
+        arm.gravar(f"{base}.gpkg", arq.read_bytes(), "application/geopackage+sqlite3", cache_segundos=3600)
 
 
 def _minusculas(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -566,13 +647,7 @@ def _caixa(g) -> list[float]:
 
 def indice(camadas: dict) -> dict:
     """Arquivo leve para a busca e os números do painel, sem as geometrias completas."""
-    out = {}
-    car = camadas.get("car")
-    if car is not None and not car.empty:
-        c = car.geometry.representative_point()
-        out["car"] = [[r.codigo, round(p.x, 5), round(p.y, 5), int(r.risco), int(r.sobreposicao != "Nenhuma"),
-                       0, *_caixa(r.geometry)]  # posição 5 reservada (antes: focos)
-                      for r, p in zip(car.itertuples(), c)]
+    out = {}  # o CAR tem índice próprio por estado (territorios/car/<UF>_indice.json)
     for chave in ("ti", "uc", "fp"):
         g = camadas.get(chave)
         if g is None or g.empty:
@@ -590,6 +665,81 @@ def diagnostico() -> None:
         print(f"\n=== {chave}: {len(gdf)} feições, CRS {gdf.crs} ===")
         print("Colunas:", ", ".join(c for c in gdf.columns if c != "geometry"))
         print(gdf.drop(columns="geometry").head(3).to_string())
+
+
+def publicar_estados(arm, falhas: dict) -> None:
+    """Limites dos estados (IBGE), para o mapa destacar o estado escolhido."""
+    from territorios import limites_estados
+
+    try:
+        g = limites_estados.estados(limites_estados.baixar_malha(PASTA_BRUTOS / "ibge"))
+        arm.gravar_json("territorios/estados.geojson", para_geojson(g), "application/geo+json", cache_segundos=86400)
+    except Exception as e:
+        log.warning("estados: não consegui os limites do IBGE (%s)", e)
+        falhas["estados"] = str(e)[:300]
+
+
+def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
+    """Processa e publica o CAR estado por estado. Devolve o resumo dos estados desta execução."""
+    from territorios import car_wfs
+
+    try:
+        grupos = fontes_car()
+    except SystemExit:
+        raise
+    except Exception as e:
+        log.error("car: falha ao obter os dados (%s)", e)
+        falhas["car"] = str(e)[:300]
+        return {}
+    extra: dict[str, gpd.GeoDataFrame] = {}
+    if "?" in grupos:  # arquivos baixados à mão: o estado sai de cada imóvel
+        manuais = padronizar_car(_juntar(grupos.pop("?")))
+        for uf, parte in manuais.groupby(_uf_dos_imoveis(manuais)):
+            extra[uf] = parte
+    ufs = sorted(set(grupos) | set(extra))
+    if not ufs:
+        log.warning("car: nenhum dado configurado (CAR_MUNICIPIOS / CAR_UFS) nem arquivo em %s", PASTA_BRUTOS / "car")
+        return {}
+
+    estados = arm.ler_json("territorios/car/estados.json") or {}
+    cob_antiga = arm.ler_json("territorios/car/cobertura.geojson")
+    coberturas = [gpd.GeoDataFrame.from_features(cob_antiga["features"], crs="EPSG:4326")] \
+        if cob_antiga and cob_antiga.get("features") else []
+    parcial = bool(car_wfs.ler_municipios())
+    feitos: dict[str, dict] = {}
+    for uf in ufs:
+        try:
+            partes = []
+            if grupos.get(uf):
+                log.info("car %s: lendo %d arquivo(s)", uf, len(grupos[uf]))
+                partes.append(padronizar_car(_juntar(grupos[uf])))
+            if uf in extra:
+                partes.append(extra[uf])
+            car = gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), geometry="geometry", crs="EPSG:4326")
+            car = car.drop_duplicates("codigo") if "codigo" in car else car
+            car = recortar_e_simplificar(car, FONTES["car"]["simplificar"])
+            car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
+            publicar_car_uf(arm, uf, car, falhas)
+        except Exception as e:
+            log.exception("car %s: falha ao processar", uf)
+            falhas[f"car_{uf}"] = str(e)[:300]
+            continue
+        sob = int((car["sobreposicao"] != "Nenhuma").sum())
+        feitos[uf] = {
+            "imoveis": len(car), "com_sobreposicao": sob,
+            "municipios": int(_municipio_do_codigo(car["codigo"]).nunique()),
+            "parcial": parcial,
+            "caixa": [round(v, 4) for v in car.total_bounds],
+            "atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        coberturas = [c[c["uf"] != uf] for c in coberturas] + [cobertura_municipios(car, uf)]
+        log.info("car %s: %d imóveis, %d com sobreposição", uf, len(car), sob)
+    estados.update(feitos)
+    arm.gravar_json("territorios/car/estados.json", estados, cache_segundos=300)
+    if coberturas:
+        cob = gpd.GeoDataFrame(pd.concat(coberturas, ignore_index=True), geometry="geometry", crs="EPSG:4326")
+        arm.gravar_json("territorios/car/cobertura.geojson", para_geojson(cob), "application/geo+json", cache_segundos=3600)
+    return feitos
 
 
 def executar() -> dict:
@@ -632,15 +782,11 @@ def executar() -> dict:
             por_destinacao = {k: int(v) for k, v in gdf["destinacao"].value_counts().items()}
         log.info("%s: %d feições publicadas", chave, len(gdf))
 
-    bruto_car = carregar_seguro("car")
-    if bruto_car is not None:
-        car = recortar_e_simplificar(padronizar_car(bruto_car), FONTES["car"]["simplificar"])
-        car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
-        publicar(arm, "car", car, falhas)
-        camadas["car"] = car
-        resumo["car"] = len(car)
-        resumo["car_com_sobreposicao"] = int((car["sobreposicao"] != "Nenhuma").sum())
-        log.info("car: %d imóveis, %d com sobreposição", len(car), resumo["car_com_sobreposicao"])
+    publicar_estados(arm, falhas)
+    car_por_uf = processar_car(arm, camadas, falhas, agora)
+    if car_por_uf:
+        resumo["car"] = sum(v["imoveis"] for v in car_por_uf.values())
+        resumo["car_com_sobreposicao"] = sum(v["com_sobreposicao"] for v in car_por_uf.values())
 
     arm.gravar_json("territorios/indice.json", indice(camadas), cache_segundos=3600)
     status = {
@@ -650,6 +796,7 @@ def executar() -> dict:
         "feicoes": resumo,
         "falhas": falhas,
         "fp_por_destinacao": por_destinacao,
+        "car_por_uf": {uf: v["imoveis"] for uf, v in car_por_uf.items()},
         "fontes": {k: v["orgao"] for k, v in FONTES.items()},
     }
     arm.gravar_json("territorios/status.json", status, cache_segundos=60)
