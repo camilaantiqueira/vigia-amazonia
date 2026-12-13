@@ -87,9 +87,15 @@ FONTES = {
         "url": None,  # vem do WFS do SICAR (car_wfs.py) e/ou de arquivos em dados_brutos/car/
         "simplificar": 0.0001,
         "saida": "territorios/car.geojson",
-        "zoom": (7, 14),  # imóveis só aparecem de perto: de longe seriam um borrão
+        # imóveis só de perto (zoom 9+); de longe o site mostra a mancha de risco (_risco.geojson)
+        "zoom": (9, 14),
     },
 }
+
+# quadradinhos do CAR leves: no máximo 300 KB cada, desenhos simplificados nos zooms
+# intermediários (4 unidades de 4096 por quadradinho) e quase nada no zoom máximo
+CAR_PMTILES_OPCOES = {"MAX_SIZE": "300000", "SIMPLIFICATION": "4", "SIMPLIFICATION_MAX_ZOOM": "1"}
+GRADE_RISCO_GRAUS = 0.02  # ~2 km: grade da mancha de risco vista de longe
 EXTENSOES = (".zip", ".shp", ".gpkg", ".geojson", ".json")
 
 
@@ -270,6 +276,21 @@ def cobertura_municipios(car: gpd.GeoDataFrame, uf: str) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(linhas, geometry="geometry", crs=CRS_AREA).to_crs("EPSG:4326")
 
 
+def grade_risco(car: gpd.GeoDataFrame, passo: float = GRADE_RISCO_GRAUS) -> dict:
+    """Mancha de risco para ver de longe: imóveis com risco contados por quadradinho de
+    ~2 km. Um ponto por quadradinho, com quantos imóveis de risco alto (40) e médio (15-25)."""
+    c = car[car["risco"] > 0]
+    if c.empty:
+        return {"type": "FeatureCollection", "features": []}
+    pt = c.to_crs("EPSG:4326").geometry.representative_point()
+    df = pd.DataFrame({"gx": np.floor(pt.x / passo).astype(int), "gy": np.floor(pt.y / passo).astype(int),
+                       "alto": (c["risco"] >= 40).astype(int).values, "medio": (c["risco"] < 40).astype(int).values})
+    g = df.groupby(["gx", "gy"], as_index=False)[["alto", "medio"]].sum()
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [round((r.gx + .5) * passo, 4), round((r.gy + .5) * passo, 4)]},
+         "properties": {"alto": int(r.alto), "medio": int(r.medio)}} for r in g.itertuples()]}
+
+
 def indice_car(car: gpd.GeoDataFrame) -> list:
     c = car.geometry.representative_point()
     return [[r.codigo, round(p.x, 5), round(p.y, 5), int(r.risco), int(r.sobreposicao != "Nenhuma"),
@@ -287,11 +308,13 @@ def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> None:
     base = f"territorios/car/{uf}"
     try:
         zmin, zmax = FONTES["car"]["zoom"]
-        arm.gravar(f"{base}.pmtiles", gerar_pmtiles(car, "car", zmin, zmax), "application/vnd.pmtiles", cache_segundos=3600)
+        arm.gravar(f"{base}.pmtiles", gerar_pmtiles(car, "car", zmin, zmax, CAR_PMTILES_OPCOES),
+                   "application/vnd.pmtiles", cache_segundos=3600)
     except Exception as e:
         log.warning("car %s: não consegui gerar o PMTiles (%s)", uf, e)
         falhas[f"car_{uf}_pmtiles"] = str(e)[:300]
     arm.gravar_json(f"{base}_indice.json", indice_car(car), cache_segundos=3600)
+    arm.gravar_json(f"{base}_risco.geojson", grade_risco(car), "application/geo+json", cache_segundos=3600)
     # GeoPackage: todos os atributos, com índice espacial; os incêndios leem só a área com fogo
     with tempfile.TemporaryDirectory() as pasta:
         arq = Path(pasta) / f"{uf}.gpkg"

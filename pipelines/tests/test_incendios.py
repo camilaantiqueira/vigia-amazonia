@@ -134,3 +134,52 @@ def test_nota_cai_aos_poucos_sem_degrau_nas_6h():
     assert inc.pontos_ativo(24) == 15 and inc.pontos_ativo(48) == 0
     seq = [inc.pontos_ativo(h) for h in range(0, 49)]
     assert all(a >= b for a, b in zip(seq, seq[1:]))  # nunca sobe com o tempo
+
+
+def test_area_estimada_sem_viirs():
+    so_goes = inc.calcular(colecao([foco(-52.0, -6.6, 1, "GOES-19")]), AGORA)[0].iloc[0]
+    com_viirs = inc.calcular(colecao([foco(-52.0, -6.6, 1, "NOAA-21")]), AGORA)[0].iloc[0]
+    assert so_goes["area_estimada"] and so_goes["area_ha"] == 100.0   # pixel de 1 km
+    assert not com_viirs["area_estimada"]
+
+
+def test_passagem_do_viirs_depois_da_ultima_deteccao():
+    fogo = [foco(-52.0, -6.6, 10, "NOAA-20")]                    # visto há 10 h
+    outro_lugar = [foco(-51.0, -5.0, 2, "NOAA-20"), foco(-51.01, -5.0, 2, "NOAA-20")]  # ~200 km, há 2 h
+    longe = [foco(-40.0, -3.0, 1, "NOAA-21")]                    # ~1.300 km: não cobre
+    gdf, _ = inc.calcular(colecao(fogo + outro_lugar + longe), AGORA)
+    r = gdf.set_index(gdf["horas_desde_ultima"]).loc[10.0]
+    assert r["passagens_viirs"] == 1                             # os 2 focos = 1 passagem
+    assert r["ultima_passagem_viirs_h"] == 2.0
+
+
+def test_sem_passagem_do_viirs():
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 5, "NOAA-20"), foco(-52.0, -6.6, 1, "GOES-19")]), AGORA)
+    r = gdf.iloc[0]
+    assert r["passagens_viirs"] == 0
+    assert r["ultima_passagem_viirs_h"] != r["ultima_passagem_viirs_h"]  # NaN: não passou
+
+
+def _fp(destinacao):
+    return gpd.GeoDataFrame({"nome": ["Gleba"], "destinacao": [destinacao]},
+                            geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+
+
+def test_prioridade_em_terra_publica_sem_car():
+    fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]  # grave, sem CAR baixado
+    for destinacao, prioridade in (("Não destinada", True), ("Propriedade não identificada", True), ("Destinada", False)):
+        r = inc.calcular(colecao(fs), AGORA, {"fp": _fp(destinacao)})[0].iloc[0]
+        assert r["gravidade"] >= inc.GRAVIDADE_ALTA
+        assert bool(r["prioridade_maxima"]) is prioridade, destinacao
+    r = inc.calcular(colecao(fs), AGORA, {"fp": _fp("Propriedade não identificada")})[0].iloc[0]
+    assert "propriedade não identificada" in r["onde"]
+
+
+def test_apa_e_imovel_privado_nao_sao_prioridade():
+    fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]
+    apa = gpd.GeoDataFrame({"nome": ["APA Teste"], "regime": ["Permite imóvel privado"]},
+                           geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+    car = gpd.GeoDataFrame({"codigo": ["PA-9"], "risco": [15]}, geometry=[box(-52.01, -6.61, -51.99, -6.59)], crs="EPSG:4326")
+    r = inc.calcular(colecao(fs), AGORA, {"uc": apa, "car": car})[0].iloc[0]
+    assert r["gravidade"] >= inc.GRAVIDADE_ALTA and r["imoveis_car"] == 1
+    assert not r["prioridade_maxima"]

@@ -11,7 +11,9 @@ import tempfile
 from pathlib import Path
 
 
-def gerar_pmtiles(gdf, camada: str, zoom_min: int, zoom_max: int) -> bytes:
+def gerar_pmtiles(gdf, camada: str, zoom_min: int, zoom_max: int, opcoes: dict | None = None) -> bytes:
+    """`opcoes`: opções extras do GDAL, por exemplo MAX_SIZE (tamanho máximo de cada
+    quadradinho, em bytes) e SIMPLIFICATION (quanto simplificar os desenhos)."""
     import pyogrio
 
     g = gdf.to_crs("EPSG:4326")
@@ -22,6 +24,6 @@ def gerar_pmtiles(gdf, camada: str, zoom_min: int, zoom_max: int) -> bytes:
             # sem isto, o pyogrio grava o texto na codificação do sistema (cp1252 no Windows)
             # e o navegador, que lê UTF-8, mostra "Conserva��o"
             encoding="UTF-8",
-            dataset_options={"MINZOOM": str(zoom_min), "MAXZOOM": str(zoom_max), "NAME": camada},
+            dataset_options={"MINZOOM": str(zoom_min), "MAXZOOM": str(zoom_max), "NAME": camada, **(opcoes or {})},
         )
         return caminho.read_bytes()

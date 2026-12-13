@@ -20,9 +20,22 @@ Gravidade (0 a 100), medida pelo fogo, nunca pelo tipo de terreno:
    crescimento   células novas nas últimas 6 h (fogo se espalhando): até +25
 Incêndio que começou nas últimas 6 h recebe a etiqueta NOVO, seja qual for a nota.
 
+Para o card explicar por que um fogo "sumiu":
+   area_estimada      sem nenhuma detecção do VIIRS, a área vem de pixels de 1 km e
+                      tende a ficar maior que a real.
+   passagens_viirs    quantas passagens do VIIRS cobriram o lugar depois da última
+                      detecção. Passagem = focos do mesmo satélite VIIRS no arquivo,
+                      seguidos, sem pausa de mais de 20 min. Se algum foco dela caiu a
+                      até 500 km do incêndio, considera que a faixa do satélite (~3.000 km
+                      de largura) cobriu o lugar. É uma estimativa: sem passagem, o fogo
+                      pode continuar queimando sem ser visto; com passagem e sem
+                      detecção, pode ter apagado ou estar sob nuvens ou fumaça.
+
 O lugar (terra indígena, UC, floresta pública, CAR) entra como contexto, sem mudar
-a nota. Incêndio grave sobre imóvel do CAR em terra pública, ou dentro de área embargada
-pelo Ibama, vira prioridade máxima.
+a nota. Prioridade máxima = incêndio grave dentro de terra pública protegida (terra
+indígena, UC de domínio público, floresta pública não destinada ou de propriedade não
+identificada) ou de área embargada pelo Ibama. Não depende do CAR: vale também onde o
+CAR não foi baixado. APA e outras UCs que permitem imóvel privado ficam de fora.
 
 Entrada: fogo/focos_48h.geojson (pipeline fogo) e, se existirem, as camadas de
 territorios/. Saída: incendios/incendios.geojson, incendios.pmtiles, por_imovel.json
@@ -58,6 +71,9 @@ PESO_EXTENSAO, CELULAS_EXTENSAO_MAX = 40, 100      # 100 células ≈ 14 km²
 PESO_CRESCIMENTO, CELULAS_CRESCIMENTO_MAX = 25, 20
 GRAVIDADE_ALTA = 50
 RISCO_TERRA_PUBLICA = 40  # risco fundiário de imóvel do CAR sobre terra pública
+PAUSA_PASSAGEM_MIN = 20      # focos do mesmo VIIRS com pausa maior que isso: outra passagem
+RAIO_PASSAGEM_M = 500_000    # foco da passagem a até 500 km: a faixa cobriu o incêndio
+MARGEM_PASSAGEM_MIN = 15     # a passagem que fez a última detecção não conta
 
 CHAVE_FOCOS = "fogo/focos_48h.geojson"
 SAIDA = "incendios/incendios.geojson"
@@ -183,6 +199,7 @@ def medir(focos: pd.DataFrame, agora_ms: int) -> pd.DataFrame:
             "celulas": celulas,
             "celulas_novas_6h": novas,
             "area_ha": round(celulas * (tamanho / 100) ** 2, 1),
+            "area_estimada": not len(viirs),
             "focos": int(len(g)),
             "satelites": ", ".join(sorted(set(g["satelite"]))),
             "primeira_t": primeira,
@@ -190,8 +207,59 @@ def medir(focos: pd.DataFrame, agora_ms: int) -> pd.DataFrame:
             "horas_desde_ultima": round(horas, 1),
             "duracao_h": round((ultima - primeira) / HORA, 1),
             "_celulas": list(primeira_por_celula),
+            "_cx": float(g["x"].mean()),
+            "_cy": float(g["y"].mean()),
         })
     return pd.DataFrame(linhas)
+
+
+def passagens_viirs(focos: pd.DataFrame) -> list[tuple[int, np.ndarray]]:
+    """Agrupa os focos do VIIRS em passagens: (instante, coordenadas x/y dos focos)."""
+    v = focos[focos["sensor"] == "viirs"]
+    saida = []
+    for _, g in v.groupby("satelite"):
+        g = g.sort_values("t")
+        t = g["t"].to_numpy()
+        quebra = np.flatnonzero(np.diff(t) > PAUSA_PASSAGEM_MIN * 60 * 1000) + 1
+        for idx in np.split(np.arange(len(g)), quebra):
+            if len(idx):
+                saida.append((int(np.median(t[idx])), g[["x", "y"]].to_numpy()[idx]))
+    return sorted(saida, key=lambda p: p[0])
+
+
+def _perto(centros: np.ndarray, pontos: np.ndarray, raio: float) -> np.ndarray:
+    """True para cada centro com algum ponto a até `raio` metros. Os pontos são
+    reduzidos a uma grade de 50 km (precisão de sobra para um raio de 500 km)."""
+    grade = 50_000.0
+    pontos = np.unique(np.floor(pontos / grade), axis=0) * grade + grade / 2
+    raio += grade  # compensa o arredondamento da grade
+    perto = np.zeros(len(centros), dtype=bool)
+    for i in range(0, len(centros), 2000):
+        c = centros[i:i + 2000]
+        d2 = ((c[:, None, :] - pontos[None, :, :]) ** 2).sum(axis=2)
+        perto[i:i + 2000] = (d2 <= raio * raio).any(axis=1)
+    return perto
+
+
+def passou_depois(med: pd.DataFrame, passagens: list, agora_ms: int) -> pd.DataFrame:
+    """Para cada incêndio: passagens do VIIRS sobre o lugar depois da última detecção."""
+    n = len(med)
+    contagem = np.zeros(n, dtype=int)
+    ultima = np.full(n, np.nan)
+    if n:
+        centros = med[["_cx", "_cy"]].to_numpy()
+        limite = med["ultima_t"].to_numpy() + MARGEM_PASSAGEM_MIN * 60 * 1000
+        for t, xy in passagens:
+            depois = np.flatnonzero(t > limite)
+            if not len(depois):
+                continue
+            cobriu = depois[_perto(centros[depois], xy, RAIO_PASSAGEM_M)]
+            contagem[cobriu] += 1
+            ultima[cobriu] = np.fmax(ultima[cobriu], t)
+    med = med.copy()
+    med["passagens_viirs"] = contagem
+    med["ultima_passagem_viirs_h"] = np.round((agora_ms - ultima) / HORA, 1)
+    return med
 
 
 def _situacao(horas: float) -> str:
@@ -254,6 +322,8 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
     inc["uc_outras"] = _nomes(inc, uc_out)
     fp_b = fp[fp["destinacao"] == "Não destinada"] if fp is not None and "destinacao" in fp else None
     inc["floresta_nao_destinada"] = _nomes(inc, fp_b).map(lambda s: "Sim" if s else "")
+    fp_c = fp[fp["destinacao"] == "Propriedade não identificada"] if fp is not None and "destinacao" in fp else None
+    inc["floresta_propriedade_nao_identificada"] = _nomes(inc, fp_c).map(lambda s: "Sim" if s else "")
     # área embargada não pode ser usada: fogo ali é descumprimento do embargo
     inc["area_embargada"] = _nomes(inc, emb, campo="termo") if emb is not None and "termo" in emb else ""
 
@@ -289,12 +359,15 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
             partes.append(f"Área embargada pelo Ibama (termo {r.area_embargada})")
         if r.floresta_nao_destinada:
             partes.append("Floresta pública não destinada")
+        if r.floresta_propriedade_nao_identificada:
+            partes.append("Floresta pública de propriedade não identificada")
         if r.imoveis_car:
             extra = f", {r.imoveis_car_terra_publica} em terra pública" if r.imoveis_car_terra_publica else ""
             partes.append(f"{r.imoveis_car} imóvel(is) do CAR{extra}")
         if r.uc_outras:
             partes.append(f"Dentro de: {r.uc_outras}")
-        protegida = r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada or r.uc_outras or r.area_embargada
+        protegida = (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada
+                     or r.floresta_propriedade_nao_identificada or r.uc_outras or r.area_embargada)
         if not protegida and not r.imoveis_car:
             # o mapa não sabe de quem é a terra: dizer isso, sem adivinhar
             partes.insert(0, "Situação da terra não verificada")
@@ -304,9 +377,10 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
         return "; ".join(partes)
 
     inc["onde"] = inc.apply(onde, axis=1)
-    # grave E (sobre imóvel do CAR em terra pública OU dentro de área embargada)
-    inc["prioridade_maxima"] = (inc["gravidade"] >= GRAVIDADE_ALTA) & (
-        (inc["imoveis_car_terra_publica"] > 0) | (inc["area_embargada"] != ""))
+    # grave E dentro de terra pública protegida ou de área embargada (não depende do CAR)
+    terra_publica = ((inc["terra_indigena"] != "") | (inc["uc_dominio_publico"] != "")
+                     | (inc["floresta_nao_destinada"] != "") | (inc["floresta_propriedade_nao_identificada"] != ""))
+    inc["prioridade_maxima"] = (inc["gravidade"] >= GRAVIDADE_ALTA) & (terra_publica | (inc["area_embargada"] != ""))
     inc.attrs["por_imovel"] = por_imovel
     return inc
 
@@ -379,7 +453,9 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     if df.empty:
         return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326"), {}
     df["incendio"] = agrupar(df)
-    med = medir(df, int(agora.timestamp() * 1000))
+    agora_ms = int(agora.timestamp() * 1000)
+    med = medir(df, agora_ms)
+    med = passou_depois(med, passagens_viirs(df), agora_ms).drop(columns=["_cx", "_cy"])
     inc = _desenhar(med)
     inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"), camadas.get("emb"),
                    camadas.get("car_cobertura"))
@@ -393,9 +469,11 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     inc["id"] = [f"I{i + 1}" for i in range(len(inc))]
     ids = dict(zip(inc["incendio"], inc["id"]))
     por_imovel = {cod: [grav, ids.get(n, "")] for cod, (grav, n) in por_imovel.items()}
-    colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "onde", "area_ha", "celulas",
+    colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "onde", "area_ha", "area_estimada", "celulas",
                "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "horas_desde_ultima", "duracao_h",
-               "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada", "area_embargada", "imoveis_car",
+               "passagens_viirs", "ultima_passagem_viirs_h",
+               "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada",
+               "floresta_propriedade_nao_identificada", "area_embargada", "car_carregado", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
     return inc, por_imovel

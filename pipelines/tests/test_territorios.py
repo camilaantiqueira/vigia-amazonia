@@ -175,6 +175,8 @@ def test_gera_pmtiles_e_indice(ambiente):
     idx = json.loads((pasta / "PA_indice.json").read_text(encoding="utf-8"))
     linha = next(r for r in idx if r[0] == "PA-1")
     assert linha[3] == 40 and linha[4] == 1 and len(linha) == 10
+    risco = json.loads((pasta / "PA_risco.geojson").read_text(encoding="utf-8"))
+    assert sum(f["properties"]["alto"] for f in risco["features"]) >= 1  # PA-1 tem risco 40
     estados = json.loads((pasta / "estados.json").read_text(encoding="utf-8"))
     assert estados["PA"]["imoveis"] == 3 and estados["PA"]["com_sobreposicao"] == 2 and len(estados["PA"]["caixa"]) == 4
     cob = json.loads((pasta / "cobertura.geojson").read_text(encoding="utf-8"))
@@ -272,3 +274,13 @@ def test_limites_dos_estados(tmp_path):
     pa = g[g["uf"] == "PA"].iloc[0]
     assert pa["nome"] == "Pará" and json.loads(pa["caixa"])[0] == -58 and -58 < pa["rotulo_x"] < -46
     assert (tmp_path / "estados.geojson").is_file()
+
+
+def test_grade_risco_conta_por_quadradinho():
+    car = gpd.GeoDataFrame({"risco": [40, 15, 0, 40]}, crs="EPSG:4326", geometry=[
+        box(-50.001, -3.001, -50.0, -3.0), box(-50.002, -3.002, -50.001, -3.001),  # mesmo quadradinho
+        box(-49.0, -3.0, -48.99, -2.99),   # sem risco: fora da mancha
+        box(-48.0, -2.0, -47.99, -1.99)])  # outro quadradinho
+    fs = t.grade_risco(car)["features"]
+    assert len(fs) == 2
+    assert sorted((f["properties"]["alto"], f["properties"]["medio"]) for f in fs) == [(1, 0), (1, 1)]
