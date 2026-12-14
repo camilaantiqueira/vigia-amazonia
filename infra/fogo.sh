@@ -35,11 +35,13 @@ done
 gcloud builds submit pipelines --tag "$IMAGEM"
 
 # --- 6. Criar ou atualizar o job ---
-ARGS=(--image "$IMAGEM" --region "$REGIAO" --memory 1Gi --cpu 1
-  --max-retries 1 --task-timeout 15m
+# 2 GiB: além dos focos, o job calcula os incêndios lendo do R2 as terras, os embargos e o CAR.
+# Se uma execução falhar por memória ("Memory limit exceeded" no log), suba para 4Gi.
+ARGS=(--image "$IMAGEM" --region "$REGIAO" --memory 2Gi --cpu 1
+  --max-retries 1 --task-timeout 20m
   --service-account "$CONTA"
   --command python --args=-m,fogo.main
-  --set-env-vars R2_BUCKET=vigia-mapas
+  --set-env-vars R2_BUCKET=vigia-mapas,RECORTE=norte_nordeste
   --set-secrets R2_ACCOUNT_ID=r2-account-id:latest,R2_KEY_ID=r2-key-id:latest,R2_SECRET=r2-secret:latest)
 gcloud run jobs create fogo "${ARGS[@]}" 2>/dev/null || gcloud run jobs update fogo "${ARGS[@]}"
 
