@@ -50,7 +50,7 @@ def test_gravidade_cresce_com_extensao_e_espalhamento():
     assert len(gdf) == 2
     g, p = gdf.iloc[0], gdf.iloc[1]
     assert g["gravidade"] == 100 and g["celulas"] == 100
-    assert p["gravidade"] < 20 and not p["novo"] and "apagado" in p["estado"]
+    assert p["gravidade"] < 20 and not p["novo"] and p["fase"] == "apagado" and "Não detectado" in p["estado"]
     assert g["fase"] == "ativo" and p["fase"] == "apagado"
 
 
@@ -183,3 +183,21 @@ def test_apa_e_imovel_privado_nao_sao_prioridade():
     r = inc.calcular(colecao(fs), AGORA, {"uc": apa, "car": car})[0].iloc[0]
     assert r["gravidade"] >= inc.GRAVIDADE_ALTA and r["imoveis_car"] == 1
     assert not r["prioridade_maxima"]
+
+
+def test_assentamento_ambiental_e_prioridade():
+    fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]
+    for nome, prioridade in (("PDS SAO MALAQUIAS", True), ("PAE Ilha Grande", True),
+                             ("PROJETO DE ASSENTAMENTO FLORESTAL X", True), ("PA Nova Esperança", False)):
+        fp = gpd.GeoDataFrame({"nome": [nome], "destinacao": ["Destinada"]},
+                              geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+        r = inc.calcular(colecao(fs), AGORA, {"fp": fp})[0].iloc[0]
+        assert bool(r["prioridade_maxima"]) is prioridade, nome
+        assert ("Assentamento ambiental" in r["onde"]) is prioridade
+
+
+def test_municipio_do_incendio():
+    mun = gpd.GeoDataFrame({"nome": ["Altamira", "Outro"], "uf": ["PA", "PA"]},
+                           geometry=[box(-52.5, -7, -51.5, -6), box(-40, -5, -39, -4)], crs="EPSG:4326")
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 1), foco(-30.0, -6.6, 1)]), AGORA, {"mun": mun})
+    assert sorted(gdf["municipio"]) == ["", "Altamira (PA)"]

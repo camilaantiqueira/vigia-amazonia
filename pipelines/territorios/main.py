@@ -702,6 +702,17 @@ def publicar_estados(arm, falhas: dict) -> None:
         falhas["estados"] = str(e)[:300]
 
 
+def publicar_municipios(arm, falhas: dict) -> None:
+    """Limites e nomes dos municípios (IBGE), para o mapa e para os incêndios."""
+    from territorios import limites_municipios
+
+    try:
+        limites_municipios.publicar(arm, falhas)
+    except Exception as e:
+        log.warning("municípios: não consegui publicar (%s)", e)
+        falhas["municipios"] = str(e)[:300]
+
+
 def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
     """Processa e publica o CAR estado por estado. Devolve o resumo dos estados desta execução."""
     from territorios import car_wfs
@@ -806,6 +817,7 @@ def executar() -> dict:
         log.info("%s: %d feições publicadas", chave, len(gdf))
 
     publicar_estados(arm, falhas)
+    publicar_municipios(arm, falhas)
     car_por_uf = processar_car(arm, camadas, falhas, agora)
     if car_por_uf:
         resumo["car"] = sum(v["imoveis"] for v in car_por_uf.values())

@@ -195,7 +195,8 @@ if(h.length>=3&&!isNaN(+h[0])){start={zoom:+h[0],center:[+h[2],+h[1]]};if(h[3]!=
 
 const BASES={s2:{nome:'Satélite (Sentinel-2)',url:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg',attr:'<a href="https://s2maps.eu">Sentinel-2 cloudless 2023</a> by EOX IT Services GmbH (contém dados Copernicus Sentinel modificados)'},
 osm:{nome:'Mapa de ruas',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attr:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}};
-const style={version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#20352a'}}]};
+// fontes das letras dos nomes de estados e cidades (camadas de texto do MapLibre)
+const style={version:8,glyphs:'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#20352a'}}]};
 Object.entries(BASES).forEach(([k,b])=>{style.sources[k]={type:'raster',tiles:[b.url],tileSize:256,attribution:b.attr,maxzoom:k==='s2'?15:19};style.layers.push({id:'base-'+k,type:'raster',source:k,layout:{visibility:k==='s2'?'visible':'none'}})});
 const map=new maplibregl.Map({container:'map',style,...(start||{bounds:AMZ,fitBoundsOptions:{padding:20}}),attributionControl:{compact:true},hash:false});
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
@@ -205,7 +206,7 @@ const riskColor=['interpolate',['linear'],['get','risco'],0,'#cbd5e1',15,'#f2c14
 // fases do incêndio: o que acontece agora x histórico
 const FASES=[{v:'ativo',rot:'Ativos agora (até 6 h)',ex:'Cor pela gravidade',cor:'#ef4444',on:true},
  {v:'recente',rot:'Vistos entre 6 e 24 h',ex:'Mesma cor, mais transparente',cor:'#f8a5a5',on:true},
- {v:'apagado',rot:'Provavelmente apagados (histórico)',ex:'Sem detecção há mais de 24 h',cor:'#8a8178',on:true}];
+ {v:'apagado',rot:'Não detectados há mais de 24 h (histórico)',ex:'Podem ter apagado ou estar sob nuvens',cor:'#8a8178',on:true}];
 const faseOn=new Set(FASES.filter(f=>f.on).map(f=>f.v));
 const faseFiltro=()=>['in',['get','fase'],['literal',[...faseOn]]];
 const gravEsc=['interpolate',['linear'],['get','gravidade'],0,'#fde68a',30,'#fb923c',50,'#ef4444',75,'#b91c1c',100,'#7f1d1d'];
@@ -252,8 +253,8 @@ function manchaCar(uf,bt){const id='carr__'+uf;
  filtroCob()}
 
 const camadasCarUF=()=>Object.keys(CARUF).flatMap(uf=>['car__'+uf,'car__'+uf+'-o']);
-function ordenar(){ORDEM.forEach(id=>{SUF.forEach(s=>map.getLayer(id+s)&&map.moveLayer(id+s));if(id==='car')camadasCarUF().forEach(x=>map.getLayer(x)&&map.moveLayer(x))});
- ['ufs-sombra','ufs-sel'].forEach(x=>map.getLayer(x)&&map.moveLayer(x))}// contorno do estado sempre por cima
+function ordenar(){['mun-linha','ufs-base'].forEach(x=>map.getLayer(x)&&map.moveLayer(x));ORDEM.forEach(id=>{SUF.forEach(s=>map.getLayer(id+s)&&map.moveLayer(id+s));if(id==='car')camadasCarUF().forEach(x=>map.getLayer(x)&&map.moveLayer(x))});
+ ['ufs-sombra','ufs-sel','mun-nome','ufs-nome'].forEach(x=>map.getLayer(x)&&map.moveLayer(x))}// contorno do estado e nomes sempre por cima
 const manchaCarUF=()=>[...Object.keys(CARUF).map(uf=>'carr__'+uf),'carcob'];
 const idsDe=l=>[...SUF.map(x=>l.id+x),...(l.id==='car'?[...camadasCarUF(),...manchaCarUF()]:[])];
 const idsAtivos=()=>LY.filter(l=>st.get(l.id)).flatMap(idsDe).filter(x=>map.getLayer(x)&&!x.startsWith('carr__')&&x!=='carcob');
@@ -303,8 +304,8 @@ function sync(){const c=map.getCenter(),on=LY.filter(l=>st.get(l.id)).map(l=>l.i
 map.on('moveend',()=>{kpis();sync()});
 
 // ---------- ficha ao clicar ----------
-const LBL={etnia:'Povo',modalidade:'Modalidade',uf:'UF',grupo:'Grupo',esfera:'Esfera',destinacao:'Destinação',governo:'Governo',orgao:'Órgão',situacao:'Situação do cadastro',condicao:'Condição da análise',inscrito_em:'Inscrito em',atualizado_em:'Última atualização',tipo_imovel:'Tipo de imóvel',municipio:'Município',ti_ha:'Sobre terra indígena (ha)',uc_ha:'Sobre UC de domínio público (ha)',regime:'Imóvel privado dentro',dentro_de_uc:'Dentro de UC que permite imóvel privado',verificar:'Verificar',fp_ha:'Sobre floresta pública não destinada (ha)',nome:'Nome',codigo:'Código',status:'Situação do cadastro',mun:'Município',area_ha:'Área (ha)',sobreposicao:'Sobreposição',focos_48h:'Focos de calor (48 h)',alertas:'Alertas de desmatamento',embargo:'Embargo',risco:'Risco fundiário (prevenção)',termo:'Termo de embargo',data_embargo:'Data do embargo',infracao:'Infração',area_embargada_ha:'Área embargada (ha)',bioma:'Bioma',embargo_ibama:'Área embargada pelo Ibama',fogo_no_imovel:'Fogo no imóvel (agora)',gravidade:'Gravidade do incêndio',estado:'Situação do fogo',onde:'Onde',celulas:'Como a área foi medida',celulas_novas_6h:'Células novas nas últimas 6 h',focos:'Detecções de satélite',satelites:'Satélites',primeira_deteccao:'Primeira detecção',ultima_deteccao:'Última detecção',duracao_h:'Entre a primeira e a última detecção (duração)',horas_desde_ultima:'Última detecção foi há',imoveis_car:'Imóveis do CAR atingidos',imoveis_car_terra_publica:'Imóveis do CAR em terra pública',id:'Identificador',motivo_risco:'Por que essa pontuação',fase:'Fase da demarcação',categoria:'Categoria',dominio:'Domínio',classe:'Classe',confianca:'Confiança',registro:'Registro oficial',data:'Data',satelite:'Satélite',termo:'Termo de embargo',motivo:'Motivo',fonte:'Fonte'};
-const OCULTOS=new Set(['car_carregado','area_estimada','passagens_viirs','ultima_passagem_viirs_h','tipo','fase','area_embargada','novo','prioridade_maxima','terra_indigena','uc_dominio_publico','floresta_nao_destinada']);
+const LBL={etnia:'Povo',modalidade:'Modalidade',uf:'UF',grupo:'Grupo',esfera:'Esfera',destinacao:'Destinação',governo:'Governo',orgao:'Órgão',situacao:'Situação do cadastro',condicao:'Condição da análise',inscrito_em:'Inscrito em',atualizado_em:'Última atualização',tipo_imovel:'Tipo de imóvel',municipio:'Município',ti_ha:'Sobre terra indígena (ha)',uc_ha:'Sobre UC de domínio público (ha)',regime:'Imóvel privado dentro',dentro_de_uc:'Dentro de UC que permite imóvel privado',verificar:'Verificar',fp_ha:'Sobre floresta pública não destinada (ha)',nome:'Nome',codigo:'Código',status:'Situação do cadastro',mun:'Município',area_ha:'Área (ha)',sobreposicao:'Sobreposição',focos_48h:'Focos de calor (48 h)',alertas:'Alertas de desmatamento',embargo:'Embargo',risco:'Risco fundiário (prevenção)',termo:'Termo de embargo',data_embargo:'Data do embargo',infracao:'Infração',area_embargada_ha:'Área embargada (ha)',bioma:'Bioma',embargo_ibama:'Área embargada pelo Ibama',fogo_no_imovel:'Fogo no imóvel (agora)',gravidade:'Gravidade do incêndio',estado:'Situação do fogo',onde:'Onde',celulas:'Como a área foi medida',celulas_novas_6h:'Células novas nas últimas 6 h',focos:'Detecções de satélite',satelites:'Satélites',primeira_deteccao:'Primeira detecção',ultima_deteccao:'Última detecção',duracao_h:'Entre a primeira e a última detecção (duração)',municipio:'Município',horas_desde_ultima:'Última detecção foi há',imoveis_car:'Imóveis do CAR atingidos',imoveis_car_terra_publica:'Imóveis do CAR em terra pública',id:'Identificador',motivo_risco:'Por que essa pontuação',fase:'Fase da demarcação',categoria:'Categoria',dominio:'Domínio',classe:'Classe',confianca:'Confiança',registro:'Registro oficial',data:'Data',satelite:'Satélite',termo:'Termo de embargo',motivo:'Motivo',fonte:'Fonte'};
+const OCULTOS=new Set(['car_carregado','area_estimada','passagens_viirs','ultima_passagem_viirs_h','tipo','fase','area_embargada','novo','prioridade_maxima','terra_indigena','uc_dominio_publico','uc_outras','floresta_nao_destinada','floresta_propriedade_nao_identificada','assentamento_ambiental']);
 function horas(v){const h=Number(v);if(!isFinite(h))return v;if(h<1)return Math.round(h*60)+' min';return(h<10?h.toFixed(1).replace('.',','):Math.round(h))+' h'}
 function valor(k,v,p){if(k==='duracao_h')return p&&Number(p.focos)===1?'visto uma única vez':Number(v)===0?'visto numa única passagem do satélite':horas(v);if(k==='horas_desde_ultima')return horas(v);if(k==='celulas'&&p&&p.tipo==='Incêndio'){const n=Number(v);return sim(p.area_estimada)?`${n} ${n>1?'pixels':'pixel'} de 1 × 1 km (100 ha cada)`:`${n} ${n>1?'células':'célula'} de 375 × 375 m (14,06 ha cada)`}
  if(k==='area_ha'&&p&&p.tipo==='Incêndio'){const h=Number(v);return h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' ha'+(h>=100?` (${(h/100).toLocaleString('pt-BR',{maximumFractionDigits:1})} km²)`:'')}
@@ -316,7 +317,7 @@ function avisosIncendio(p){let a='';
  if(p.area_estimada===true||p.area_estimada==='true')a+=`<p class="aviso"><b>Área estimada</b>A área vem de satélites de menor resolução (pixel de 1 km = 100 ha), que acusam fogo ocupando o pixel inteiro ou só parte dele.</p>`;
  const h=Number(p.horas_desde_ultima),n=Number(p.passagens_viirs);
  if(isFinite(h)&&h>24&&isFinite(n)){const tit=`<b>Sem detecção há ${horas(h)}: por quê?</b>`;
-  a+=n>0?`<p class="aviso">${tit}O VIIRS, o satélite mais detalhado, passou por esta área ${n} ${n>1?'vezes':'vez'} depois da última detecção (a mais recente há ${horas(p.ultima_passagem_viirs_h)}) e não viu fogo. Ou o fogo apagou, ou estava escondido por nuvem espessa ou fumaça densa, que o satélite não atravessa.</p>`
+  a+=n>0?`<p class="aviso">${tit}O VIIRS, o satélite mais detalhado, passou por esta área ${n} ${n>1?'vezes':'vez'} depois da última detecção (a mais recente há ${horas(p.ultima_passagem_viirs_h)}) e não detectou o incêndio. O fogo pode ter apagado ou estar escondido por nuvem espessa ou fumaça densa, que o satélite não atravessa.</p>`
    :`<p class="aviso">${tit}Nenhum VIIRS, o satélite mais detalhado, passou por esta área depois da última detecção, então o fogo pode continuar queimando sem ter sido visto. Os geoestacionários (como o GOES) olham a cada 10 min, mas só enxergam fogos maiores, e nenhum satélite enxerga através de nuvem espessa ou fumaça densa.</p>`}
  return a}
 function card(lnglat,feats){const seen=new Set(),items=feats.filter(f=>{const k=baseId(f.layer.id)+JSON.stringify(f.properties);if(seen.has(k))return false;seen.add(k);return true});
@@ -377,11 +378,26 @@ function usarFocosReais(gj,status){
 let alternarCarUF=null;
 // ---------- estado selecionado (botões de estado e lista do CAR) ----------
 let UFSEL=null,rotuloUF=null,ESTADOS=null;
+// divisões: estados sempre; nomes dos estados de longe; municípios e nomes das cidades de perto
+const ZOOM_MUN=7,ZOOM_CIDADES=8,TXT_HALO={'text-color':'#ffffff','text-halo-color':'rgba(0,0,0,.85)','text-halo-width':1.4};
 function contornoUF(){if(!ESTADOS||map.getSource('ufs'))return;
  map.addSource('ufs',{type:'geojson',data:ESTADOS});
+ map.addLayer({id:'ufs-base',type:'line',source:'ufs',paint:{'line-color':'#ffffff','line-opacity':['interpolate',['linear'],['zoom'],4,.35,9,.6],'line-width':['interpolate',['linear'],['zoom'],4,.6,10,1.6]}});
+ map.addSource('ufs-pt',{type:'geojson',data:{type:'FeatureCollection',features:ESTADOS.features.map(f=>({type:'Feature',geometry:{type:'Point',coordinates:[f.properties.rotulo_x,f.properties.rotulo_y]},properties:{uf:f.properties.uf,nome:f.properties.nome}}))}});
+ map.addLayer({id:'ufs-nome',type:'symbol',source:'ufs-pt',maxzoom:ZOOM_CIDADES,filter:['!=',['get','uf'],UFSEL||''],layout:{'text-field':['get','nome'],'text-font':['Noto Sans Medium'],'text-size':['interpolate',['linear'],['zoom'],4,11,7,14],'text-transform':'uppercase','text-letter-spacing':.08},paint:{...TXT_HALO,'text-opacity':['interpolate',['linear'],['zoom'],ZOOM_CIDADES-.6,.9,ZOOM_CIDADES,0]}});
  map.addLayer({id:'ufs-sombra',type:'line',source:'ufs',filter:['==',['get','uf'],''],paint:{'line-color':'#000','line-width':6,'line-opacity':.45,'line-blur':2}});
  map.addLayer({id:'ufs-sel',type:'line',source:'ufs',filter:['==',['get','uf'],''],paint:{'line-color':'#ffffff','line-width':2.5}})}
 
+// de perto o nome do estado selecionado também some: ficam só os nomes das cidades
+let rotuloEl=null;
+function visRotuloUF(){if(rotuloEl)rotuloEl.style.display=map.getZoom()>=ZOOM_CIDADES?'none':''}
+map.on('zoom',visRotuloUF);
+function camadasMunicipios(bt,abs){if(map.getSource('mun'))return;
+ map.addSource('mun',{type:'vector',url:'pmtiles://'+abs(bt+'municipios.pmtiles')});
+ map.addLayer({id:'mun-linha',type:'line',source:'mun','source-layer':'municipios',minzoom:ZOOM_MUN-.5,paint:{'line-color':'#ffffff','line-opacity':['interpolate',['linear'],['zoom'],ZOOM_MUN-.5,0,ZOOM_MUN+.5,.28],'line-width':['interpolate',['linear'],['zoom'],ZOOM_MUN,.5,12,1]}});
+ map.addSource('mun-pt',{type:'geojson',data:bt+'municipios_rotulos.geojson'});
+ map.addLayer({id:'mun-nome',type:'symbol',source:'mun-pt',minzoom:ZOOM_CIDADES,layout:{'text-field':['get','nome'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],ZOOM_CIDADES,11,12,14],'text-padding':4},paint:{...TXT_HALO,'text-opacity':['interpolate',['linear'],['zoom'],ZOOM_CIDADES,0,ZOOM_CIDADES+.4,.95]}});
+ ordenar()}
 function atualizarCarSel(){const ufs=Object.keys(CARUF),nomes=ufs.map(u=>UFNOME[u]||u).join(', ');
  const el=$('#car-sel');if(el)el.textContent=ufs.length?'CAR carregado: '+nomes:'';
  const r=$('#car-resumo');if(r)r.textContent=ufs.length?nomes:'Escolher estados'}
@@ -389,9 +405,10 @@ function selecionarUF(uf,{voar=true}={}){UFSEL=uf;
  $('#regions').querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',uf?b.dataset.r===uf.toLowerCase():b.dataset.r==='all'));
  rotuloUF&&rotuloUF.remove();rotuloUF=null;
  if(map.getLayer('ufs-sel'))['ufs-sel','ufs-sombra'].forEach(x=>map.setFilter(x,['==',['get','uf'],uf||'']));
+ if(map.getLayer('ufs-nome'))map.setFilter('ufs-nome',['!=',['get','uf'],uf||'']);// o selecionado já tem o rótulo grande
  const f=ESTADOS&&uf&&ESTADOS.features.find(f=>f.properties.uf===uf);
  if(f){const p=f.properties,el=document.createElement('div');el.className='uf-rotulo';el.textContent=p.nome;
-  rotuloUF=new maplibregl.Marker({element:el}).setLngLat([p.rotulo_x,p.rotulo_y]).addTo(map);
+  rotuloUF=new maplibregl.Marker({element:el}).setLngLat([p.rotulo_x,p.rotulo_y]).addTo(map);rotuloEl=el;visRotuloUF();
   if(voar){const c=typeof p.caixa==='string'?JSON.parse(p.caixa):p.caixa;map.fitBounds([[c[0],c[1]],[c[2],c[3]]],{padding:30})}}
  else if(voar&&uf){const R=REG.find(x=>x.id===uf.toLowerCase());R&&map.flyTo({center:R.c,zoom:R.z})}}
 const UFNOME={AC:'Acre',AL:'Alagoas',AM:'Amazonas',AP:'Amapá',BA:'Bahia',CE:'Ceará',DF:'Distrito Federal',ES:'Espírito Santo',GO:'Goiás',MA:'Maranhão',MG:'Minas Gerais',MS:'Mato Grosso do Sul',MT:'Mato Grosso',PA:'Pará',PB:'Paraíba',PE:'Pernambuco',PI:'Piauí',PR:'Paraná',RJ:'Rio de Janeiro',RN:'Rio Grande do Norte',RO:'Rondônia',RR:'Roraima',RS:'Rio Grande do Sul',SC:'Santa Catarina',SE:'Sergipe',SP:'São Paulo',TO:'Tocantins'};
@@ -418,14 +435,14 @@ function usarIncendios(gj,status){
  const comecou=p=>Number(p.horas_desde_ultima)+Number(p.duracao_h);// horas desde a primeira detecção
  const soNovos=fs.filter(f=>comecou(f.properties)<=JANELA_NOVOS).sort((a,b)=>comecou(a.properties)-comecou(b.properties));// mais recentes primeiro, mesmo os que estão nas listas acima
  const grupos=[
-  ['#b91c1c','Prioridade máxima','Graves em terra indígena, UC de domínio público, floresta pública não destinada ou sem dono identificado, ou em área embargada pelo Ibama.',maximos],
+  ['#b91c1c','Prioridade máxima','Graves em terra indígena, UC de domínio público, floresta pública não destinada ou sem dono identificado, assentamento ambiental do Incra (PDS, PAE, PAF) ou área embargada pelo Ibama.',maximos],
   ['#f97316','Graves e ativos em imóveis privados','Atingem imóveis do CAR. Só aparecem onde o CAR foi carregado.',privados],
   ['#eab308','Incêndios graves e ativos - terras sem identificação','Graves e ativos onde o mapa não identificou terra pública protegida, área embargada nem imóvel do CAR.',graves],
   ['#ff1744','Novos (últimas 20 h)','Incêndios que começaram nas últimas 20 h, do mais recente para o mais antigo. A etiqueta NOVO marca os das últimas 6 h. Os graves também aparecem nas listas acima.',soNovos,true]];
  const novos=[];// lista na ordem em que aparece, para o clique achar o incêndio
  const tag=p=>sim(p.novo)?'<span class="flag novo">NOVO</span> ':'';
  const abertos=new Set([...document.querySelectorAll('#novos details[open]')].map(d=>d.dataset.grupo));
- $('#novos').innerHTML=grupos.map(([cor,titulo,expl,g,mostraInicio],gi)=>`<details class="menu lista" style="--c:${cor}" data-grupo="${gi}"${abertos.has(String(gi))?' open':''}><summary><span>${titulo}</span></summary><p class="note" style="padding:0 10px 6px">${expl}</p><div class="itens">`+(g.length?g.map(f=>{const p=f.properties,i=novos.push(f)-1;return`<button class="btn" data-novo="${i}"><span class="g">${p.gravidade}</span><span>${tag(p)}${esc(p.id)} · ${mostraInicio?'começou há '+horas(comecou(p))+' · ':''}${esc(p.estado)}<br><small>${esc(p.onde)}</small></span></button>`}).join(''):'<p class="note" style="padding:0 10px 8px">Nenhum no momento.</p>')+`</div></details>`).join('');
+ $('#novos').innerHTML=grupos.map(([cor,titulo,expl,g,mostraInicio],gi)=>`<details class="menu lista" style="--c:${cor}" data-grupo="${gi}"${abertos.has(String(gi))?' open':''}><summary><span>${titulo}</span></summary><p class="note" style="padding:0 10px 6px">${expl}</p><div class="itens">`+(g.length?g.map(f=>{const p=f.properties,i=novos.push(f)-1;return`<button class="btn" data-novo="${i}"><span class="g">${p.gravidade}</span><span>${tag(p)}${esc(p.id)} · ${mostraInicio?'começou há '+horas(comecou(p))+' · ':''}${esc(p.estado)}<br><small>${p.municipio?esc(p.municipio)+' · ':''}${esc(p.onde)}</small></span></button>`}).join(''):'<p class="note" style="padding:0 10px 8px">Nenhum no momento.</p>')+`</div></details>`).join('');
  $('#novos').onclick=e=>{const b=e.target.closest('[data-novo]');if(!b)return;const f=novos[+b.dataset.novo],c=f.properties._c;
   map.flyTo({center:c,zoom:12});map.once('idle',()=>{mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);
    const fs2=map.queryRenderedFeatures(map.project(c),{layers:idsAtivos()});
@@ -457,14 +474,21 @@ function rotear(nome,gj){const n=nome.toLowerCase();
  toast('Nome de arquivo não reconhecido: '+nome)}
 function lerArquivo(file){if(!file)return;const r=new FileReader();r.onload=()=>{try{rotear(file.name,JSON.parse(r.result))}catch{toast('Não consegui ler '+file.name)}};r.readAsText(file)}
 // servido por http (python -m http.server na raiz do repositório): carrega sozinho a saída local do pipeline
+// de onde vêm os dados: ?dados=r2 força o bucket do R2, ?dados=local força a pasta do pipeline.
+// Sem nada: no próprio computador (localhost) usa a pasta local; publicado, usa o R2.
+const R2_PUBLICO='https://pub-a6adc772a1034712aadb652cebd23ab8.r2.dev/';
+const DADOS=(()=>{const q=new URLSearchParams(location.search).get('dados'),local='../../pipelines/saida/';
+ if(q==='r2')return R2_PUBLICO;if(q==='local')return local;
+ return ['localhost','127.0.0.1'].includes(location.hostname)?local:R2_PUBLICO})();
 if(location.protocol.startsWith('http')){
- const base='../../pipelines/saida/fogo/';
+ if(DADOS===R2_PUBLICO)setTimeout(()=>toast('Lendo os dados do R2 (Cloudflare)'),800);
+ const base=DADOS+'fogo/';
  Promise.all([fetch(base+'focos_48h.geojson').then(r=>r.ok?r.json():null),fetch(base+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
   .then(([gj,st])=>{if(gj)usarFocosReais(gj,st)}).catch(()=>{});
- const bi='../../pipelines/saida/incendios/';
+ const bi=DADOS+'incendios/';
  Promise.all([fetch(bi+'incendios.geojson').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bi+'por_imovel.json').then(r=>r.ok?r.json():null).catch(()=>null)])
   .then(([gj,pi])=>{if(pi)PORIM=pi;if(gj)usarIncendios(gj)});
- const bt='../../pipelines/saida/territorios/',ARQ={ti:'ti',uc:'uc',fp:'florestas_publicas',emb:'embargos',car:'car'};
+ const bt=DADOS+'territorios/',ARQ={ti:'ti',uc:'uc',fp:'florestas_publicas',emb:'embargos',car:'car'};
  const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',proto.tile);
  const abs=u=>new URL(u,location.href).href;
  // o servidor precisa entregar pedaços de arquivo (HTTP 206) para o PMTiles funcionar
@@ -472,6 +496,7 @@ if(location.protocol.startsWith('http')){
  Promise.all([fetch(bt+'status.json').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bt+'indice.json').then(r=>r.ok?r.json():null).catch(()=>null)])
  .then(async([status,I])=>{let avisouRange=false;if(status&&status.fp_por_destinacao)contarFp(status.fp_por_destinacao);
   // limites dos estados (IBGE), para o contorno do estado selecionado
+  temPmtiles(bt+'municipios.pmtiles').then(t=>{if(t==='ok')(carregado?camadasMunicipios(bt,abs):map.once('load',()=>camadasMunicipios(bt,abs)))});
   fetch(bt+'estados.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(!gj)return;ESTADOS=gj;
    const pronto=()=>{contornoUF();if(UFSEL)selecionarUF(UFSEL,{voar:false})};carregado?pronto():map.once('load',pronto)}).catch(()=>{});
   // CAR: lista de estados processados; cada um é carregado só quando a pessoa marca

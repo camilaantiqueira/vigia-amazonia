@@ -32,6 +32,7 @@ def ambiente(tmp_path, monkeypatch):
     monkeypatch.setenv("CAR_MUNICIPIOS", "")
     monkeypatch.setattr(t, "_paginas_embargos", lambda: [])  # nem o Ibama
     monkeypatch.setattr(t, "publicar_estados", lambda arm, falhas: None)  # nem o IBGE
+    monkeypatch.setattr(t, "publicar_municipios", lambda arm, falhas: None)
     _salvar(brutos / "emb", "emb", gpd.GeoDataFrame(
         {"objectid": [1], "num_tad": ["123456"], "serie_tad": ["E"], "dat_embargo": [1704067200000],
          "des_infracao": ["Desmatar sem autorização"], "qtd_area_embargada": [80.5], "uf": ["PA"], "municipio": ["Teste"]},
@@ -284,3 +285,26 @@ def test_grade_risco_conta_por_quadradinho():
     fs = t.grade_risco(car)["features"]
     assert len(fs) == 2
     assert sorted((f["properties"]["alto"], f["properties"]["medio"]) for f in fs) == [(1, 0), (1, 1)]
+
+
+def test_municipios_publicados(tmp_path):
+    from common.armazenamento import Armazenamento
+    from common.config import Config
+    from territorios import limites_municipios as lm
+
+    def carregar(uf):
+        if uf == "AC":
+            raise RuntimeError("IBGE fora do ar")
+        if uf != "PA":
+            return gpd.GeoDataFrame(columns=["codigo", "nome", "uf", "geometry"], geometry="geometry", crs="EPSG:4326")
+        return gpd.GeoDataFrame({"codigo": ["1507300", "1500602"], "nome": ["São Félix do Xingu", "Altamira"], "uf": ["PA", "PA"]},
+                                geometry=[box(-53, -7, -51, -6), box(-55, -6, -53, -3)], crs="EPSG:4326")
+
+    arm = Armazenamento(Config("", "", "", "b", str(tmp_path), ""))
+    falhas = {}
+    assert lm.publicar(arm, falhas, carregar=carregar) == 2
+    assert "AC" in falhas["municipios"]                     # um estado falhou, os outros seguiram
+    rot = arm.ler_json("territorios/municipios_rotulos.geojson")
+    assert {f["properties"]["nome"] for f in rot["features"]} == {"São Félix do Xingu", "Altamira"}
+    assert arm.ler("territorios/municipios.pmtiles")
+    assert len(arm.ler_json("territorios/municipios.geojson")["features"]) == 2

@@ -34,7 +34,7 @@ Para o card explicar por que um fogo "sumiu":
 O lugar (terra indígena, UC, floresta pública, CAR) entra como contexto, sem mudar
 a nota. Prioridade máxima = incêndio grave dentro de terra pública protegida (terra
 indígena, UC de domínio público, floresta pública não destinada ou de propriedade não
-identificada) ou de área embargada pelo Ibama. Não depende do CAR: vale também onde o
+identificada, assentamento ambiental do Incra: PDS, PAE, PAF) ou de área embargada pelo Ibama. Não depende do CAR: vale também onde o
 CAR não foi baixado. APA e outras UCs que permitem imóvel privado ficam de fora.
 
 Entrada: fogo/focos_48h.geojson (pipeline fogo) e, se existirem, as camadas de
@@ -48,6 +48,8 @@ from __future__ import annotations
 
 import logging
 import math
+import unicodedata
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -71,6 +73,11 @@ PESO_EXTENSAO, CELULAS_EXTENSAO_MAX = 40, 100      # 100 células ≈ 14 km²
 PESO_CRESCIMENTO, CELULAS_CRESCIMENTO_MAX = 25, 20
 GRAVIDADE_ALTA = 50
 RISCO_TERRA_PUBLICA = 40  # risco fundiário de imóvel do CAR sobre terra pública
+# assentamentos ambientais do Incra: terra pública com floresta, uso coletivo de baixo impacto
+# (PDS = desenvolvimento sustentável, PAE = agroextrativista, PAF = florestal). Os convencionais
+# (lotes para agricultura, onde a queima de roça é comum) ficam de fora da prioridade.
+ASSENTAMENTO_AMBIENTAL = re.compile(
+    r"^\s*(?:PDS|PAE|PAEX|PAF)\b|DESENVOLVIMENTO SUSTENTAVEL|AGROEXTRATIVISTA|ASSENTAMENTO FLORESTAL")
 PAUSA_PASSAGEM_MIN = 20      # focos do mesmo VIIRS com pausa maior que isso: outra passagem
 RAIO_PASSAGEM_M = 500_000    # foco da passagem a até 500 km: a faixa cobriu o incêndio
 MARGEM_PASSAGEM_MIN = 15     # a passagem que fez a última detecção não conta
@@ -267,7 +274,7 @@ def _situacao(horas: float) -> str:
         return "Ativo agora (visto nas últimas 6 h)"
     if horas <= 24:
         return f"Visto há {horas:.0f} h"
-    return f"Sem detecção há {horas:.0f} h (provavelmente apagado)"
+    return f"Não detectado há {horas:.0f} h"
 
 
 def _fase(horas: float) -> str:
@@ -324,6 +331,12 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
     inc["floresta_nao_destinada"] = _nomes(inc, fp_b).map(lambda s: "Sim" if s else "")
     fp_c = fp[fp["destinacao"] == "Propriedade não identificada"] if fp is not None and "destinacao" in fp else None
     inc["floresta_propriedade_nao_identificada"] = _nomes(inc, fp_c).map(lambda s: "Sim" if s else "")
+    fp_amb = None
+    if fp is not None and "destinacao" in fp and "nome" in fp:
+        nomes = fp["nome"].fillna("").astype(str).map(
+            lambda t: unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().upper())
+        fp_amb = fp[(fp["destinacao"] == "Destinada") & nomes.str.contains(ASSENTAMENTO_AMBIENTAL)]
+    inc["assentamento_ambiental"] = _nomes(inc, fp_amb)
     # área embargada não pode ser usada: fogo ali é descumprimento do embargo
     inc["area_embargada"] = _nomes(inc, emb, campo="termo") if emb is not None and "termo" in emb else ""
 
@@ -361,13 +374,16 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
             partes.append("Floresta pública não destinada")
         if r.floresta_propriedade_nao_identificada:
             partes.append("Floresta pública de propriedade não identificada")
+        if r.assentamento_ambiental:
+            partes.append(f"Assentamento ambiental do Incra: {r.assentamento_ambiental}")
         if r.imoveis_car:
             extra = f", {r.imoveis_car_terra_publica} em terra pública" if r.imoveis_car_terra_publica else ""
             partes.append(f"{r.imoveis_car} imóvel(is) do CAR{extra}")
         if r.uc_outras:
             partes.append(f"Dentro de: {r.uc_outras}")
         protegida = (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada
-                     or r.floresta_propriedade_nao_identificada or r.uc_outras or r.area_embargada)
+                     or r.floresta_propriedade_nao_identificada or r.assentamento_ambiental
+                     or r.uc_outras or r.area_embargada)
         if not protegida and not r.imoveis_car:
             # o mapa não sabe de quem é a terra: dizer isso, sem adivinhar
             partes.insert(0, "Situação da terra não verificada")
@@ -379,7 +395,8 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
     inc["onde"] = inc.apply(onde, axis=1)
     # grave E dentro de terra pública protegida ou de área embargada (não depende do CAR)
     terra_publica = ((inc["terra_indigena"] != "") | (inc["uc_dominio_publico"] != "")
-                     | (inc["floresta_nao_destinada"] != "") | (inc["floresta_propriedade_nao_identificada"] != ""))
+                     | (inc["floresta_nao_destinada"] != "") | (inc["floresta_propriedade_nao_identificada"] != "")
+                     | (inc["assentamento_ambiental"] != ""))
     inc["prioridade_maxima"] = (inc["gravidade"] >= GRAVIDADE_ALTA) & (terra_publica | (inc["area_embargada"] != ""))
     inc.attrs["por_imovel"] = por_imovel
     return inc
@@ -447,6 +464,18 @@ def _ler_camada(arm, chave):
     return gpd.GeoDataFrame.from_features(gj["features"], crs="EPSG:4326")
 
 
+def municipio_de(inc: gpd.GeoDataFrame, mun: gpd.GeoDataFrame | None) -> pd.Series:
+    """Município de cada incêndio ("Nome (UF)"), pelo ponto central do desenho."""
+    vazio = pd.Series("", index=inc.index)
+    if mun is None or mun.empty or inc.empty:
+        return vazio
+    pts = gpd.GeoDataFrame(geometry=inc.geometry.representative_point(), index=inc.index, crs=inc.crs)
+    j = gpd.sjoin(pts, mun[["nome", "uf", "geometry"]].to_crs(inc.crs), predicate="within", how="left")
+    j = j[~j.index.duplicated()]
+    nome = (j["nome"].fillna("") + " (" + j["uf"].fillna("") + ")").where(j["nome"].notna(), "")
+    return nome.reindex(inc.index, fill_value="")
+
+
 def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tuple[gpd.GeoDataFrame, dict]:
     camadas = camadas or {}
     df = focos_para_tabela(focos_gj)
@@ -460,6 +489,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"), camadas.get("emb"),
                    camadas.get("car_cobertura"))
     por_imovel = inc.attrs.get("por_imovel", {})
+    inc["municipio"] = municipio_de(inc, camadas.get("mun"))
     inc["estado"] = inc["horas_desde_ultima"].map(_situacao)
     inc["fase"] = inc["horas_desde_ultima"].map(_fase)
     inc["primeira_deteccao"] = inc["primeira_t"].map(_iso)
@@ -469,11 +499,11 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     inc["id"] = [f"I{i + 1}" for i in range(len(inc))]
     ids = dict(zip(inc["incendio"], inc["id"]))
     por_imovel = {cod: [grav, ids.get(n, "")] for cod, (grav, n) in por_imovel.items()}
-    colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "onde", "area_ha", "area_estimada", "celulas",
+    colunas = ["tipo", "id", "gravidade", "novo", "prioridade_maxima", "fase", "estado", "municipio", "onde", "area_ha", "area_estimada", "celulas",
                "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "horas_desde_ultima", "duracao_h",
                "passagens_viirs", "ultima_passagem_viirs_h",
                "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada",
-               "floresta_propriedade_nao_identificada", "area_embargada", "car_carregado", "imoveis_car",
+               "floresta_propriedade_nao_identificada", "assentamento_ambiental", "area_embargada", "car_carregado", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
     return inc, por_imovel
@@ -494,6 +524,7 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
     mascara = mascara_dos_focos(focos)
     camadas["car"] = ler_car_dos_estados(arm, mascara) if mascara is not None else None
     camadas["car_cobertura"] = _ler_camada(arm, "territorios/car/cobertura.geojson")
+    camadas["mun"] = _ler_camada(arm, "territorios/municipios.geojson")
     inc, por_imovel = calcular(focos, agora, camadas)
 
     gj = json.loads(inc.to_json(drop_id=True, ensure_ascii=False)) if len(inc) else {"type": "FeatureCollection", "features": []}
