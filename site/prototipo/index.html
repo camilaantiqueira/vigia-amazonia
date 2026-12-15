@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vigia Amazônia</title>
+<meta name="description" content="Mapa público de incêndios e de sinais de grilagem no Norte e no Nordeste: focos de calor do INPE cruzados com terras indígenas, unidades de conservação, florestas públicas, embargos do Ibama e o CAR.">
+<meta property="og:title" content="Vigia Amazônia">
+<meta property="og:description" content="Incêndios e sinais de grilagem no Norte e no Nordeste, atualizados a cada 30 minutos com dados públicos.">
+<meta property="og:type" content="website">
 <meta name="claude:search" content="Protótipo de mapa interativo do Norte e Nordeste do Brasil que sobrepõe focos de fogo, alertas de desmatamento, imóveis do CAR, terras indígenas, unidades de conservação, florestas públicas e embargos sobre imagem de satélite. A pessoa liga e desliga camadas, clica num ponto para ver tudo o que existe ali e compartilha o link da vista. Painel lateral verde-escuro com legenda e mapa em tela cheia, no estilo de um painel de monitoramento ambiental.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -65,7 +69,8 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .kpi strong{display:block;font-size:24px;font-weight:800;line-height:1.1}
 .kpi span{font-size:13px;color:var(--muted)}
 .kpi.hot strong{color:var(--fire)}
-.foot{padding:14px 18px;font-size:13px;color:var(--muted);margin-top:auto}
+.foot{padding:14px 18px;font-size:13px;line-height:1.5;color:var(--muted);margin-top:auto}
+.foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .mapwrap{position:relative}
 #map{position:absolute;inset:0}
 .base{position:absolute;top:10px;left:10px;display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:8px;box-shadow:0 1px 4px #0003}
@@ -122,7 +127,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <h2>Camadas</h2>
 <div id="layers"></div>
 </div>
-<div class="foot">Fundo: Sentinel-2 cloudless (EOX, dados Copernicus). As datas de atualização aparecem em cada camada. Alertas automáticos são indícios, não prova: sobreposições e erros de desenho de mapa acontecem.</div>
+<div class="foot"><b>Fontes dos dados:</b> focos de calor: <a href="https://terrabrasilis.dpi.inpe.br/queimadas/portal/" target="_blank" rel="noopener">Programa Queimadas/INPE</a> · terras indígenas: <a href="https://www.gov.br/funai/pt-br/atuacao/terras-indigenas/geoprocessamento-e-mapas" target="_blank" rel="noopener">Funai</a> · unidades de conservação: <a href="https://cnuc.mma.gov.br/" target="_blank" rel="noopener">MMA/CNUC</a> · florestas públicas: <a href="https://www.gov.br/florestal/pt-br/assuntos/cadastro-nacional-de-florestas-publicas" target="_blank" rel="noopener">SFB/CNFP</a> · embargos: <a href="https://pamgia.ibama.gov.br/" target="_blank" rel="noopener">Ibama</a> · imóveis rurais: <a href="https://www.car.gov.br/" target="_blank" rel="noopener">SICAR</a> · limites de estados e municípios: <a href="https://servicodados.ibge.gov.br/api/docs/malhas" target="_blank" rel="noopener">IBGE</a> · fundo: Sentinel-2 cloudless (EOX, dados Copernicus). As datas de atualização aparecem em cada camada. Alertas automáticos são indícios, não prova: sobreposições e erros de desenho de mapa acontecem.</div>
 </aside>
 <div class="mapwrap">
 <div id="map" role="region" aria-label="Mapa"></div>

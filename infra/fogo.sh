@@ -17,6 +17,12 @@ gcloud services enable run.googleapis.com cloudscheduler.googleapis.com \
 
 # --- 2. Conta de serviço com o mínimo de permissões (uma vez) ---
 gcloud iam service-accounts create vigia-pipelines --display-name "Vigia Amazônia: pipelines" || true
+# o Google leva alguns segundos para "espalhar" a conta nova; espera ela aparecer antes de dar permissões
+for i in $(seq 1 12); do
+  gcloud iam service-accounts describe "$CONTA" >/dev/null 2>&1 && break
+  echo "Esperando a conta de serviço ficar disponível..."; sleep 10
+done
+sleep 15
 gcloud projects add-iam-policy-binding "$PROJETO" --member "serviceAccount:${CONTA}" --role roles/secretmanager.secretAccessor
 gcloud projects add-iam-policy-binding "$PROJETO" --member "serviceAccount:${CONTA}" --role roles/run.invoker
 
