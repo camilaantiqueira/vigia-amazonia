@@ -19,7 +19,7 @@
    COLOUR verde-floresta profundo no painel, laranja-fogo como acento, magenta para alertas não oficiais
    TYPE Archivo 800 nos títulos + Archivo 400/600 no texto
    LAYOUT laptop: painel 340px à esquerda + mapa; celular: mapa em cima, painel embaixo, ficha como folha inferior */
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f1,#0d1712);--panel:light-dark(#ffffff,#13221a);--ink:light-dark(#0f1f17,#e8efe9);--muted:light-dark(#4c5f54,#9fb3a7);--line:light-dark(#d9e2db,#25392d);--forest:#14532d;--fire:#f26a1b;--accent:light-dark(#14532d,#7fd3a0)}
+:root{--h1:#5fd3a4;--h2:#5fd3a4;--hl:#2a9d70;--hink:#0a2a1d;--hmut:#13402e;--ok:#f26a1b;--acc:#fb923c;--chip:light-dark(#f2f2f0,#1c2125);--rol:light-dark(#c8c8c4,#3a4348);color-scheme:light dark;--bg:light-dark(#f4f4f2,#0f1214);--panel:light-dark(#ffffff,#15191b);--ink:light-dark(#111816,#e8eeeb);--muted:light-dark(#4f5a56,#a2b0aa);--line:light-dark(#dddddd,#2b3236);--forest:#14532d;--fire:#f26a1b;--accent:light-dark(#0f766e,#6ee7b7)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -31,9 +31,23 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <style>
 .app{display:grid;grid-template-columns:340px minmax(0,1fr);height:100%}
 .side{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column}
-.head{background:var(--forest);color:#fff;padding:18px 18px 16px}
+.head{background:linear-gradient(160deg,var(--h1),var(--h2));color:var(--hink);padding:18px 18px 16px;border-top:4px solid var(--hl)}
+.head .status{display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;color:var(--hmut)}
+.head .status i{flex:none;margin-top:5px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.chips-n{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--muted)}
+.chips-n span{padding:4px 9px;border-radius:99px;background:var(--chip);border:1px solid var(--line);white-space:nowrap}
+.chips-n b{font-size:13px;color:var(--ink);margin-right:4px}
+.busca{flex:1;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--chip)}
+.busca:focus-within{border-color:var(--acc)}
+.busca svg{width:17px;height:17px;flex:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.search .busca input{border:0;background:transparent;padding:10px 0;outline:none;min-width:0}
+.btn.ir{background:var(--acc);border-color:var(--acc);color:#0b1510;min-width:52px}
+#reg-menu{background:var(--chip)}
+.side,.card{scrollbar-width:thin;scrollbar-color:var(--rol) transparent}
+.side::-webkit-scrollbar,.card::-webkit-scrollbar{width:9px}.side::-webkit-scrollbar-track,.card::-webkit-scrollbar-track{background:transparent}
+.side::-webkit-scrollbar-thumb,.card::-webkit-scrollbar-thumb{background:var(--rol);border-radius:9px;border:2px solid var(--panel)}
 .head h1{margin:0;font-size:26px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
-.head p{margin:6px 0 0;font-size:14px;color:#cfe6d6}
+.head p{margin:6px 0 0;font-size:14px;color:var(--hmut)}
 .sample{margin:12px 18px 0;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--fire) 14%,transparent);font-size:13px}
 .sec{padding:14px 18px;border-bottom:1px solid var(--line)}
 .sec h2{margin:0 0 8px;font-size:15px;font-weight:800}
@@ -63,7 +77,12 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .flag.novo{background:#e8452c}.flag.max{background:#7f1d1d}
 .lyr .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
 .grp{margin:10px 0 2px;font-size:13px;color:var(--muted);font-weight:600}
-.menu.grupo summary{align-items:center}.menu.grupo .ativas{margin-left:auto;white-space:nowrap;font-weight:400;font-size:12px;color:var(--muted)}.menu.grupo .conteudo{padding:0 10px 8px;border-top:1px solid var(--line)}
+.menu.grupo{margin-bottom:8px;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 11%,transparent)}
+.menu.grupo[open]{background:color-mix(in srgb,var(--c) 6%,transparent)}
+.menu.grupo summary{align-items:center}.menu.grupo .tit{display:flex;flex-direction:column;gap:2px;min-width:0}
+.menu.grupo .ativas{font-weight:400;font-size:12px;color:var(--muted)}
+.menu.grupo .pontos{display:flex;gap:4px;margin-left:auto;flex:none}.menu.grupo .pontos i{width:10px;height:10px;border-radius:50%;border:1px solid rgba(0,0,0,.35)}
+.menu.grupo .conteudo{padding:0 10px 8px;border-top:1px solid var(--line)}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .kpi{padding:10px;border:1px solid var(--line);border-radius:6px}
 .kpi strong{display:block;font-size:24px;font-weight:800;line-height:1.1}
@@ -103,16 +122,17 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <aside class="side">
 <div class="head">
 <h1>Vigia Amazônia</h1>
-<p>Fogo e sinais de grilagem no Norte e no Nordeste num só mapa: focos de calor, CAR, terras públicas e embargos. Clique em qualquer ponto para ver o que existe ali.</p>
+<p>Fogo e sinais de grilagem no Norte e no Nordeste em um só mapa: focos de calor, CAR, terras públicas e embargos. Clique em qualquer ponto para ver o que existe ali.</p>
+<div class="status"><i></i><span id="status-hora">Carregando dados…</span></div>
 </div>
-<div class="sample" id="aviso">Nenhum dado carregado ainda. Rode os pipelines e abra o mapa pelo servidor local.</div>
+<div class="sample" id="aviso" hidden>Nenhum dado carregado ainda. Rode os pipelines e abra o mapa pelo servidor local.</div>
 <div class="sec">
-<h2>Dados reais</h2>
-<p id="real-status" style="margin:0 0 8px;font-size:14px;color:var(--muted)">Carregando…</p>
+<h2>Dados no mapa</h2>
+<div id="real-status" class="chips-n">Carregando…</div>
 </div>
 <div class="sec">
 <h2>Buscar</h2>
-<form class="search" id="sf"><input id="q" list="ql" placeholder="Código do CAR, área ou coordenada" aria-label="Buscar"><datalist id="ql"></datalist><button class="btn" type="submit">Ir</button></form>
+<form class="search" id="sf"><span class="busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" list="ql" placeholder="Código do CAR, área ou coordenada" aria-label="Buscar"></span><datalist id="ql"></datalist><button class="btn ir" type="submit">Ir</button></form>
 <details class="menu" id="reg-menu" style="margin-top:10px"><summary><span id="reg-resumo">Ir para um estado</span></summary><div id="regions"></div></details>
 </div>
 <div class="sec">
@@ -169,18 +189,18 @@ let PORIM={};// código do CAR -> [gravidade do pior incêndio, id do incêndio]
 
 // ---------- camadas ----------
 const L=[
-{grp:'Fogo e desmatamento'},
+{grp:'Fogo e desmatamento',cor:'#f26a1b'},
 {id:'inc',nome:'Incêndios (cor = gravidade)',cor:'#e8452c',kind:'inc',upd:'a cada 30 min',on:true,desc:'Focos agrupados em incêndios; contorno branco = NOVO'},
 {id:'fogo',nome:'Focos de calor (pontos, 48 h)',cor:'#f26a1b',kind:'circle',upd:'a cada 30 min',on:false,desc:'Cada detecção de satélite'},
 {id:'radar',nome:'Alertas automáticos (radar)',cor:'#d1307a',kind:'fill',upd:'a cada poucos dias',on:true,desc:'Não oficiais',breve:true},
 {id:'deter',nome:'Alertas DETER',cor:'#e6c229',kind:'fill',upd:'diária',on:true,desc:'Oficiais, INPE',breve:true},
-{grp:'Imóveis e fiscalização'},
-{id:'car',nome:'Imóveis no CAR (cor = risco fundiário)',cor:'#ffffff',kind:'car',upd:'semanal',on:true,desc:'De longe: mancha onde há imóveis com risco; aproxime o mapa para ver cada imóvel'},
-{id:'emb',nome:'Áreas embargadas (Ibama)',cor:'#f5f5f5',kind:'emb',upd:'semanal',on:true,desc:'Termos de embargo; sem nome nem CPF/CNPJ'},
-{grp:'Terras públicas e protegidas'},
+{grp:'Terras públicas e protegidas',cor:'#2f9e5b'},
 {id:'ti',nome:'Terras indígenas',cor:'#c08a2e',kind:'fill',upd:'mensal',on:true},
 {id:'uc',nome:'Unidades de conservação',cor:'#2f9e5b',kind:'fill',upd:'mensal',on:true,desc:'Mais claras: APA, ARIE e RPPN, que permitem imóvel privado'},
-{id:'fp',nome:'Florestas públicas',cor:'#1d4ed8',kind:'fill',upd:'mensal',on:true,desc:'Cor e filtro por tipo'}];
+{id:'fp',nome:'Florestas públicas',cor:'#1d4ed8',kind:'fill',upd:'mensal',on:true,desc:'Cor e filtro por tipo'},
+{grp:'Imóveis e fiscalização',cor:'#cbd5e1'},
+{id:'car',nome:'Imóveis no CAR (cor = risco fundiário)',cor:'#ffffff',kind:'car',upd:'semanal',on:true,desc:'De longe: mancha onde há imóveis com risco; aproxime o mapa para ver cada imóvel'},
+{id:'emb',nome:'Áreas embargadas (Ibama)',cor:'#f5f5f5',kind:'emb',upd:'semanal',on:true,desc:'Termos de embargo; sem nome nem CPF/CNPJ'}];
 // tipos do Cadastro Nacional de Florestas Públicas (SFB)
 const FPT=[
 {v:'Não destinada',rot:'Não destinadas (tipo B)',ex:'Do governo, ainda sem uso definido',cor:'#1d4ed8',op:.45,on:true},
@@ -267,6 +287,8 @@ function manchaCar(uf,bt){const id='carr__'+uf;
 
 const camadasCarUF=()=>Object.keys(CARUF).flatMap(uf=>['car__'+uf,'car__'+uf+'-o']);
 function ordenar(){['mun-linha','ufs-base'].forEach(x=>map.getLayer(x)&&map.moveLayer(x));ORDEM.forEach(id=>{SUF.forEach(s=>map.getLayer(id+s)&&map.moveLayer(id+s));if(id==='car')camadasCarUF().forEach(x=>map.getLayer(x)&&map.moveLayer(x))});
+ // o tracejado do embargo fica por cima das células dos incêndios (só a linha, sem cobrir o fogo)
+ if(map.getLayer('emb-o'))map.getLayer('inc-c')?map.moveLayer('emb-o','inc-c'):map.moveLayer('emb-o');
  ['ufs-sombra','ufs-sel','inc-k','inc-kn','mun-nome','ufs-nome'].forEach(x=>map.getLayer(x)&&map.moveLayer(x))}// contorno do estado e nomes sempre por cima
 const manchaCarUF=()=>[...Object.keys(CARUF).map(uf=>'carr__'+uf),'carcob'];
 const GRUPOS_INC=['inc-k','inc-kn'];// grupos de incêndios vistos de longe: o clique aproxima, não abre card
@@ -289,7 +311,12 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const subInc=()=>`<div class="sub" id="inc-fases">${FASES.map((t,i)=>`<label class="lyr" for="fase-${i}"><input type="checkbox" id="fase-${i}" data-fase="${t.v}" ${faseOn.has(t.v)?'checked':''}><span class="sw" style="border-color:${t.cor};background:${t.cor}"></span><span><b>${t.rot}</b><small>${t.ex}</small></span><span class="n" data-fasen="${t.v}"></span></label>`).join('')}</div>`;
 const legCar=`<div class="sub" id="car-ufs"><p class="note" style="padding:0">Nenhum estado com CAR processado ainda.</p></div><div class="sub">${[['#e8452c','40 · sobre terra indígena, UC de domínio público ou floresta pública não destinada'],['#f2c14e','15 · dentro de APA, ARIE ou RPPN (permitido, com regras)'],['#cbd5e1','0 · sem sobreposição com as áreas do mapa']].map(([c,t])=>`<div class="leg"><span class="sw" style="border-color:${c};background:${c}"></span><span>${t}</span></div>`).join('')}</div>`;
 const subFp=()=>`<div class="sub" id="fp-tipos">${FPT.map((t,i)=>`<label class="lyr" for="fpt-${i}"><input type="checkbox" id="fpt-${i}" data-fp="${t.v}" ${fpOn.has(t.v)?'checked':''}><span class="sw" style="border-color:${t.cor};background:${t.cor}"></span><span><b>${t.rot}</b>${t.ex?`<small>${t.ex}</small>`:''}</span><span class="n" data-fpn="${t.v}"></span></label>`).join('')}</div>`;
-$('#layers').innerHTML=L.map((l,i)=>l.grp?`${i?'</div></details>':''}<details class="menu grupo"><summary><span>${l.grp}</span><small class="ativas"></small></summary><div class="conteudo">`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)&&!l.breve?'checked':''} ${l.breve?'disabled':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#cbd5e1,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.breve?'em breve':(l.desc?l.desc+' · ':'')+'atualização '+l.upd}</small></span><span class="n" id="n-${l.id}">${l.breve?'':'0'}</span></label>${l.id==='fp'?subFp():l.id==='car'?legCar:l.id==='inc'?subInc():''}`).join('')+'</div></details>';
+// bolinhas com as cores das camadas do grupo (mini legenda, visível com o menu fechado)
+function pontosGrupo(lista,i){const ps=[];for(let j=i+1;j<lista.length&&!lista[j].grp;j++){const l=lista[j];
+ const c=l.kind==='car'?'#f2c14e':l.kind==='emb'?'#f5f5f5':l.cor;ps.push(`<i style="background:${c}" title="${l.nome}"></i>`)}return ps.join('')}
+// camadas "em breve" (radar, DETER) ficam fora do menu até existirem
+const LV=L.filter(l=>!l.breve);
+$('#layers').innerHTML=LV.map((l,i)=>l.grp?`${i?'</div></details>':''}<details class="menu grupo" style="--c:${l.cor}"><summary><span class="tit"><span>${l.grp}</span><small class="ativas"></small></span><span class="pontos">${pontosGrupo(LV,i)}</span></summary><div class="conteudo">`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)&&!l.breve?'checked':''} ${l.breve?'disabled':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#cbd5e1,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.breve?'em breve':(l.desc?l.desc+' · ':'')+'atualização '+l.upd}</small></span><span class="n" id="n-${l.id}">${l.breve?'':'0'}</span></label>${l.id==='fp'?subFp():l.id==='car'?legCar:l.id==='inc'?subInc():''}`).join('')+'</div></details>';
 const contarAtivas=()=>document.querySelectorAll('#layers details.grupo').forEach(d=>{const cs=[...d.querySelectorAll('input[data-id]:not(:disabled)')],n=cs.filter(c=>c.checked).length;d.querySelector('.ativas').textContent=`${n} de ${cs.length} ligada${cs.length>1?'s':''}`});
 contarAtivas();$('#layers').addEventListener('change',contarAtivas);
 $('#layers').addEventListener('change',e=>{const cu=e.target.dataset.caruf;
@@ -319,7 +346,7 @@ map.on('moveend',()=>{kpis();sync()});
 
 // ---------- ficha ao clicar ----------
 const LBL={etnia:'Povo',modalidade:'Modalidade',uf:'UF',grupo:'Grupo',esfera:'Esfera',destinacao:'Destinação',governo:'Governo',orgao:'Órgão',situacao:'Situação do cadastro',condicao:'Condição da análise',inscrito_em:'Inscrito em',atualizado_em:'Última atualização',tipo_imovel:'Tipo de imóvel',municipio:'Município',ti_ha:'Sobre terra indígena (ha)',uc_ha:'Sobre UC de domínio público (ha)',regime:'Imóvel privado dentro',dentro_de_uc:'Dentro de UC que permite imóvel privado',verificar:'Verificar',fp_ha:'Sobre floresta pública não destinada (ha)',nome:'Nome',codigo:'Código',status:'Situação do cadastro',mun:'Município',area_ha:'Área (ha)',sobreposicao:'Sobreposição',focos_48h:'Focos de calor (48 h)',alertas:'Alertas de desmatamento',embargo:'Embargo',risco:'Risco fundiário (prevenção)',termo:'Termo de embargo',data_embargo:'Data do embargo',infracao:'Infração',area_embargada_ha:'Área embargada (ha)',bioma:'Bioma',embargo_ibama:'Área embargada pelo Ibama',fogo_no_imovel:'Fogo no imóvel (agora)',gravidade:'Gravidade do incêndio',estado:'Situação do fogo',onde:'Onde',celulas:'Como a área foi medida',celulas_novas_6h:'Células novas nas últimas 6 h',focos:'Detecções de satélite',satelites:'Satélites',primeira_deteccao:'Primeira detecção',ultima_deteccao:'Última detecção',duracao_h:'Entre a primeira e a última detecção (duração)',municipio:'Município',horas_desde_ultima:'Última detecção foi há',imoveis_car:'Imóveis do CAR atingidos',imoveis_car_terra_publica:'Imóveis do CAR em terra pública',id:'Identificador',motivo_risco:'Por que essa pontuação',fase:'Fase da demarcação',categoria:'Categoria',dominio:'Domínio',classe:'Classe',confianca:'Confiança',registro:'Registro oficial',data:'Data',satelite:'Satélite',termo:'Termo de embargo',motivo:'Motivo',fonte:'Fonte'};
-const OCULTOS=new Set(['car_carregado','area_estimada','passagens_viirs','ultima_passagem_viirs_h','tipo','fase','area_embargada','novo','prioridade_maxima','terra_indigena','uc_dominio_publico','uc_outras','floresta_nao_destinada','floresta_propriedade_nao_identificada','assentamento_ambiental']);
+const OCULTOS=new Set(['car_carregado','area_estimada','passagens_viirs','ultima_passagem_viirs_h','tipo','fase','area_embargada','novo','prioridade_maxima','terra_indigena','uc_dominio_publico','uc_outras','floresta_nao_destinada','floresta_propriedade_nao_identificada','assentamento_ambiental','floresta_destinada']);
 function horas(v){const h=Number(v);if(!isFinite(h))return v;if(h<1)return Math.round(h*60)+' min';return(h<10?h.toFixed(1).replace('.',','):Math.round(h))+' h'}
 function valor(k,v,p){if(k==='duracao_h')return p&&Number(p.focos)===1?'visto uma única vez':Number(v)===0?'visto numa única passagem do satélite':horas(v);if(k==='horas_desde_ultima')return horas(v);if(k==='celulas'&&p&&p.tipo==='Incêndio'){const n=Number(v);return sim(p.area_estimada)?`${n} ${n>1?'pixels':'pixel'} de 1 × 1 km (100 ha cada)`:`${n} ${n>1?'células':'célula'} de 375 × 375 m (14,06 ha cada)`}
  if(k==='area_ha'&&p&&p.tipo==='Incêndio'){const h=Number(v);return h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' ha'+(h>=100?` (${(h/100).toLocaleString('pt-BR',{maximumFractionDigits:1})} km²)`:'')}
@@ -362,8 +389,11 @@ map.on('click',e=>{
   .then(z=>map.easeTo({center:g.geometry.coordinates,zoom:Math.min(z+.3,13)})).catch(()=>map.easeTo({center:g.geometry.coordinates,zoom:map.getZoom()+2}));return}
  const ids=idsAtivos();
  const fs=map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:ids});
- // se o clique pegou incêndios, o pin vai para o centro do mais grave (e não fica na beirada do círculo)
- const incs=fs.filter(f=>baseId(f.layer.id)==='inc').map(f=>incPorId(f.properties.id)).filter(Boolean).sort((a,b)=>b.properties.gravidade-a.properties.gravidade);
+ // de longe (só o círculo do incêndio foi clicado), o pin vai para o centro do mais grave, e não fica
+ // na beirada do círculo. De perto, clicando nas células, o pin fica onde a pessoa clicou: assim dá para
+ // ver que terra existe em cada parte de um incêndio comprido
+ const sobreCelula=fs.some(f=>f.layer.id==='inc');
+ const incs=sobreCelula?[]:fs.filter(f=>f.layer.id==='inc-c').map(f=>incPorId(f.properties.id)).filter(Boolean).sort((a,b)=>b.properties.gravidade-a.properties.gravidade);
  const c=incs.length?incs[0].properties._c:null,ll=c?{lng:c[0],lat:c[1]}:e.lngLat;
  mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(ll).addTo(map);card(ll,fs)});
 map.on('mousemove',e=>{const ids=idsAtivos();map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:ids}).length?'pointer':''});
@@ -404,7 +434,7 @@ function usarFocosReais(gj,status){
  $('#n-fogo').textContent=fs.length.toLocaleString('pt-BR');
  const quando=status&&status.atualizado_em?hBR(Date.parse(status.atualizado_em)):hBR(mx);
  const recorte=status&&status.recorte?` · recorte: ${status.recorte}`:'';
- $('#real-status').textContent=`${fs.length.toLocaleString('pt-BR')} focos reais das últimas 48 h · atualizado em ${quando}${recorte}.`;
+ $('#status-hora').innerHTML=`<b>Focos de calor atualizados em ${quando} · Dados públicos oficiais</b>`;
  REAL.add('fogo');atualizarAviso();toast('Focos reais carregados')}
 let alternarCarUF=null;
 // ---------- estado selecionado (botões de estado e lista do CAR) ----------
@@ -481,9 +511,11 @@ function usarIncendios(gj,status){
 // ---------- camadas de território reais (saída do pipeline pipelines/territorios) ----------
 const CONT={};
 const REAL=new Set(),NOMES={inc:'incêndios',fogo:'focos de calor',ti:'terras indígenas',uc:'unidades de conservação',fp:'florestas públicas',emb:'embargos',car:'CAR'};
-function atualizarAviso(){const r=[...REAL].map(k=>NOMES[k]);
- $('#aviso').innerHTML=r.length?`<strong>Dados oficiais carregados:</strong> ${esc(r.join(', '))}. Alertas DETER e de radar entram em breve.`:$('#aviso').innerHTML;
- $('#real-status').textContent=[...REAL].map(k=>`${NOMES[k]}: ${(CONT[k]??D[k].length).toLocaleString('pt-BR')}`).join(' · ')}
+// números de cada camada carregada, em quadradinhos; o aviso só aparece se nada carregar
+const ORDEM_N=['inc','fogo','ti','uc','fp','emb','car'];
+setTimeout(()=>{if(!REAL.size){$('#aviso').hidden=false;$('#real-status').textContent='Nenhum dado carregado.'}},10000);
+function atualizarAviso(){$('#aviso').hidden=REAL.size>0;
+ $('#real-status').innerHTML=ORDEM_N.filter(k=>REAL.has(k)).map(k=>`<span><b>${(CONT[k]??D[k].length).toLocaleString('pt-BR')}</b>${NOMES[k]}</span>`).join('')||'Carregando…'}
 function contarFp(c){FPT.forEach(t=>{const el=document.querySelector(`[data-fpn="${t.v}"]`);if(el)el.textContent=c[t.v]?c[t.v].toLocaleString('pt-BR'):'0'})}
 function usarCamadaReal(id,gj,st){
  if(!gj||!Array.isArray(gj.features)){toast('Arquivo inválido');return}

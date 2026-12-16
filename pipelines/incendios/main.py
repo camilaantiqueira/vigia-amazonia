@@ -337,6 +337,14 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
             lambda t: unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().upper())
         fp_amb = fp[(fp["destinacao"] == "Destinada") & nomes.str.contains(ASSENTAMENTO_AMBIENTAL)]
     inc["assentamento_ambiental"] = _nomes(inc, fp_amb)
+    # floresta pública já destinada (assentamento convencional, concessão etc.): não é prioridade,
+    # mas a terra é conhecida, e o texto "Onde" não pode dizer que ela não foi verificada
+    fp_a = None
+    if fp is not None and "destinacao" in fp:
+        fp_a = fp[fp["destinacao"] == "Destinada"]
+        if fp_amb is not None:
+            fp_a = fp_a.drop(index=fp_amb.index, errors="ignore")
+    inc["floresta_destinada"] = _nomes(inc, fp_a)
     # área embargada não pode ser usada: fogo ali é descumprimento do embargo
     inc["area_embargada"] = _nomes(inc, emb, campo="termo") if emb is not None and "termo" in emb else ""
 
@@ -376,13 +384,15 @@ def contexto(inc: gpd.GeoDataFrame, ti=None, uc=None, fp=None, car=None, emb=Non
             partes.append("Floresta pública de propriedade não identificada")
         if r.assentamento_ambiental:
             partes.append(f"Assentamento ambiental do Incra: {r.assentamento_ambiental}")
+        if r.floresta_destinada:
+            partes.append(f"Floresta pública destinada: {r.floresta_destinada}")
         if r.imoveis_car:
             extra = f", {r.imoveis_car_terra_publica} em terra pública" if r.imoveis_car_terra_publica else ""
             partes.append(f"{r.imoveis_car} imóvel(is) do CAR{extra}")
         if r.uc_outras:
             partes.append(f"Dentro de: {r.uc_outras}")
         protegida = (r.terra_indigena or r.uc_dominio_publico or r.floresta_nao_destinada
-                     or r.floresta_propriedade_nao_identificada or r.assentamento_ambiental
+                     or r.floresta_propriedade_nao_identificada or r.assentamento_ambiental or r.floresta_destinada
                      or r.uc_outras or r.area_embargada)
         if not protegida and not r.imoveis_car:
             # o mapa não sabe de quem é a terra: dizer isso, sem adivinhar
@@ -503,7 +513,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
                "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "horas_desde_ultima", "duracao_h",
                "passagens_viirs", "ultima_passagem_viirs_h",
                "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada",
-               "floresta_propriedade_nao_identificada", "assentamento_ambiental", "area_embargada", "car_carregado", "imoveis_car",
+               "floresta_propriedade_nao_identificada", "assentamento_ambiental", "floresta_destinada", "area_embargada", "car_carregado", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
     return inc, por_imovel

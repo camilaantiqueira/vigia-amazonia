@@ -201,3 +201,13 @@ def test_municipio_do_incendio():
                            geometry=[box(-52.5, -7, -51.5, -6), box(-40, -5, -39, -4)], crs="EPSG:4326")
     gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 1), foco(-30.0, -6.6, 1)]), AGORA, {"mun": mun})
     assert sorted(gdf["municipio"]) == ["", "Altamira (PA)"]
+
+
+def test_floresta_destinada_aparece_no_onde_mas_nao_e_prioridade():
+    fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]
+    fp = gpd.GeoDataFrame({"nome": ["PA NOVA ESPERANCA"], "destinacao": ["Destinada"]},
+                          geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+    r = inc.calcular(colecao(fs), AGORA, {"fp": fp})[0].iloc[0]
+    assert "Floresta pública destinada: PA NOVA ESPERANCA" in r["onde"]
+    assert "não verificada" not in r["onde"]
+    assert not r["prioridade_maxima"]
