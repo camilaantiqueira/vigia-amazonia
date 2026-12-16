@@ -23,6 +23,7 @@ Ver as colunas de cada fonte (útil quando a fonte muda): `python -m territorios
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 import unicodedata
@@ -228,7 +229,7 @@ def _juntar(arquivos: list[Path]) -> gpd.GeoDataFrame:
 
 # ---------- CAR por estado ----------
 # Cada estado é processado e publicado separado: territorios/car/<UF>.pmtiles (mapa),
-# <UF>_indice.json (busca e painel), blocos/<UF>/*.gpkg (para os incêndios), mais
+# busca/<UF>/<município>.json (busca por código), blocos/<UF>/*.gpkg (para os incêndios), mais
 # territorios/car/estados.json (lista para o painel) e cobertura.geojson (onde há CAR).
 # Assim o mapa carrega só o estado escolhido, e um estado grande não estoura a memória.
 
@@ -298,9 +299,24 @@ def indice_car(car: gpd.GeoDataFrame) -> list:
             for r, p in zip(car.itertuples(), c)]
 
 
-def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> list[str]:
-    """Publica o mapa, o índice e a mancha de risco do estado, e o CAR em blocos para os
-    incêndios. Devolve os nomes dos blocos gravados."""
+def publicar_busca_car(arm, uf: str, car: gpd.GeoDataFrame) -> list[str]:
+    """Lista para a busca por código do CAR, um arquivo por município
+    (territorios/car/busca/<UF>/<código IBGE>.json). O site só baixa o arquivo do
+    município do código digitado, e só quando alguém busca. Devolve os municípios."""
+    linhas = indice_car(car)
+    muns = _municipio_do_codigo(car["codigo"]).tolist()
+    por_mun: dict[str, list] = {}
+    for m, linha in zip(muns, linhas):
+        if m:
+            por_mun.setdefault(m, []).append(linha)
+    for m, ls in por_mun.items():
+        arm.gravar_json(f"territorios/car/busca/{uf}/{m}.json", ls, cache_segundos=3600)
+    return sorted(por_mun)
+
+
+def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> dict:
+    """Publica o mapa, a busca e a mancha de risco do estado, e o CAR em blocos para os
+    incêndios. Devolve os nomes dos blocos e dos municípios da busca."""
     import tempfile
 
     import pyogrio
@@ -316,7 +332,7 @@ def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> list[s
     except Exception as e:
         log.warning("car %s: não consegui gerar o PMTiles (%s)", uf, e)
         falhas[f"car_{uf}_pmtiles"] = str(e)[:300]
-    arm.gravar_json(f"{base}_indice.json", indice_car(car), cache_segundos=3600)
+    busca = publicar_busca_car(arm, uf, car)
     arm.gravar_json(f"{base}_risco.geojson", grade_risco(car), "application/geo+json", cache_segundos=3600)
     # CAR em blocos de ~28 km, com todos os atributos: a cada rodada, os incêndios leem só os blocos com fogo
     blocos = car_blocos.dividir(car)
@@ -327,8 +343,8 @@ def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> list[s
             arm.gravar(car_blocos.chave_bloco(uf, nome), arq.read_bytes(),
                        "application/geopackage+sqlite3", cache_segundos=3600)
             arq.unlink()
-    log.info("car %s: %d blocos para os incêndios", uf, len(blocos))
-    return sorted(blocos)
+    log.info("car %s: %d blocos para os incêndios, busca em %d municípios", uf, len(blocos), len(busca))
+    return {"blocos": sorted(blocos), "busca": busca}
 
 
 def _minusculas(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -722,6 +738,32 @@ def publicar_municipios(arm, falhas: dict) -> None:
         falhas["municipios"] = str(e)[:300]
 
 
+# Páginas do WFS lidas de cada vez (2.000 imóveis por página). O arquivo bruto do SICAR
+# tem as coordenadas completas e muitas colunas: ler um estado grande inteiro de uma vez
+# estoura a memória. Em lotes, cada parte é simplificada e cruzada antes de ler a próxima.
+LOTE_PAGINAS_CAR = int(os.environ.get("CAR_LOTE_PAGINAS", "10"))
+
+
+def _preparar_car(car: gpd.GeoDataFrame, camadas: dict) -> gpd.GeoDataFrame:
+    car = recortar_e_simplificar(car, FONTES["car"]["simplificar"])
+    return cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
+
+
+def preparar_car_em_lotes(uf: str, arquivos: list[Path], camadas: dict, lote: int | None = None) -> list:
+    import gc
+
+    lote = lote or LOTE_PAGINAS_CAR
+    log.info("car %s: lendo %d arquivo(s), de %d em %d", uf, len(arquivos), lote, lote)
+    partes = []
+    for i in range(0, len(arquivos), lote):
+        bruto = padronizar_car(_juntar(arquivos[i:i + lote]))
+        partes.append(_preparar_car(bruto, camadas))
+        del bruto
+        gc.collect()
+        log.info("car %s: %d de %d arquivo(s) processados", uf, min(i + lote, len(arquivos)), len(arquivos))
+    return partes
+
+
 def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
     """Processa e publica o CAR estado por estado. Devolve o resumo dos estados desta execução."""
     from territorios import car_wfs
@@ -754,15 +796,13 @@ def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
         try:
             partes = []
             if grupos.get(uf):
-                log.info("car %s: lendo %d arquivo(s)", uf, len(grupos[uf]))
-                partes.append(padronizar_car(_juntar(grupos[uf])))
+                partes += preparar_car_em_lotes(uf, grupos[uf], camadas)
             if uf in extra:
-                partes.append(extra[uf])
+                partes.append(_preparar_car(extra[uf], camadas))
             car = gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), geometry="geometry", crs="EPSG:4326")
+            del partes
             car = car.drop_duplicates("codigo") if "codigo" in car else car
-            car = recortar_e_simplificar(car, FONTES["car"]["simplificar"])
-            car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
-            blocos = publicar_car_uf(arm, uf, car, falhas)
+            publicado = publicar_car_uf(arm, uf, car, falhas)
         except Exception as e:
             log.exception("car %s: falha ao processar", uf)
             falhas[f"car_{uf}"] = str(e)[:300]
@@ -773,7 +813,8 @@ def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
             "municipios": int(_municipio_do_codigo(car["codigo"]).nunique()),
             "parcial": parcial,
             "caixa": [round(v, 4) for v in car.total_bounds],
-            "blocos": blocos,
+            "blocos": publicado["blocos"],
+            "busca": publicado["busca"],
             "atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         coberturas = [c[c["uf"] != uf] for c in coberturas] + [cobertura_municipios(car, uf)]

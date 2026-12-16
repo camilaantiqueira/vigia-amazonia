@@ -175,12 +175,15 @@ def test_gera_pmtiles_e_indice(ambiente):
     # CAR: um conjunto de arquivos por estado
     pasta = ambiente / "territorios" / "car"
     assert (pasta / "PA.pmtiles").read_bytes()[:7] == b"PMTiles"
-    idx = json.loads((pasta / "PA_indice.json").read_text(encoding="utf-8"))
+    # busca por código: um arquivo por município (o código do CAR traz o município: UF-IBGE-...)
+    assert not (pasta / "PA_indice.json").exists()
+    idx = json.loads((pasta / "busca" / "PA" / "1.json").read_text(encoding="utf-8"))
     linha = next(r for r in idx if r[0] == "PA-1")
     assert linha[3] == 40 and linha[4] == 1 and len(linha) == 10
     risco = json.loads((pasta / "PA_risco.geojson").read_text(encoding="utf-8"))
     assert sum(f["properties"]["alto"] for f in risco["features"]) >= 1  # PA-1 tem risco 40
     estados = json.loads((pasta / "estados.json").read_text(encoding="utf-8"))
+    assert "1" in estados["PA"]["busca"]
     assert estados["PA"]["imoveis"] == 3 and estados["PA"]["com_sobreposicao"] == 2 and len(estados["PA"]["caixa"]) == 4
     cob = json.loads((pasta / "cobertura.geojson").read_text(encoding="utf-8"))
     assert cob["features"] and cob["features"][0]["properties"]["uf"] == "PA"

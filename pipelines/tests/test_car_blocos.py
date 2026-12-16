@@ -43,7 +43,7 @@ def test_incendios_leem_so_os_blocos_perto_do_fogo(tmp_path, monkeypatch):
     from territorios import main as terr
 
     arm = _arm(tmp_path, monkeypatch)
-    nomes = terr.publicar_car_uf(arm, "PA", _car(), {})
+    nomes = terr.publicar_car_uf(arm, "PA", _car(), {})["blocos"]
     assert nomes == ["-181_-9", "-208_-25", "-209_-25"]
     assert not (tmp_path / "territorios" / "car" / "PA.gpkg").exists()
     arm.gravar_json("territorios/car/estados.json", {"PA": {"imoveis": 3, "blocos": nomes}})
@@ -70,3 +70,30 @@ def test_estado_antigo_em_arquivo_unico_continua_funcionando(tmp_path, monkeypat
     arm.gravar_json("territorios/car/estados.json", {"MA": {"imoveis": 3}})
     car = inc.ler_car_dos_estados(arm, box(-45.3, -2.3, -45.0, -2.0))
     assert list(car["codigo"]) == ["PA-1-C"]
+
+
+def test_car_em_lotes_da_o_mesmo_resultado(tmp_path):
+    """Ler as páginas do SICAR em lotes (para caber na memória) não muda o resultado."""
+    import json
+
+    from territorios import main as terr
+
+    arquivos = []
+    for p in range(3):
+        feats = [{"type": "Feature",
+                  "properties": {"cod_imovel": f"PA-1500107-{p}{i}", "status_imovel": "AT", "municipio": "X", "uf": "PA"},
+                  "geometry": {"type": "Polygon", "coordinates": [[
+                      [-52 + p * .1 + i * .01, -6], [-52 + p * .1 + i * .01 + .005, -6],
+                      [-52 + p * .1 + i * .01 + .005, -5.995], [-52 + p * .1 + i * .01, -6]]]}}
+                 for i in range(4)]
+        arq = tmp_path / f"p_{p:07d}.geojson"
+        arq.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+        arquivos.append(arq)
+    camadas = {"ti": None, "uc": None, "fp": None, "emb": None}
+    juntos = gpd.GeoDataFrame(__import__("pandas").concat(terr.preparar_car_em_lotes("PA", arquivos, camadas, lote=10)))
+    em_lotes = gpd.GeoDataFrame(__import__("pandas").concat(terr.preparar_car_em_lotes("PA", arquivos, camadas, lote=1)))
+    assert len(juntos) == len(em_lotes) == 12
+    assert sorted(juntos["codigo"]) == sorted(em_lotes["codigo"])
+    a = juntos.set_index("codigo").sort_index()
+    b = em_lotes.set_index("codigo").sort_index()
+    assert (a["risco"] == b["risco"]).all() and (a["area_ha"] == b["area_ha"]).all()
