@@ -228,7 +228,7 @@ def _juntar(arquivos: list[Path]) -> gpd.GeoDataFrame:
 
 # ---------- CAR por estado ----------
 # Cada estado é processado e publicado separado: territorios/car/<UF>.pmtiles (mapa),
-# <UF>_indice.json (busca e painel), <UF>.gpkg (para os incêndios), mais
+# <UF>_indice.json (busca e painel), blocos/<UF>/*.gpkg (para os incêndios), mais
 # territorios/car/estados.json (lista para o painel) e cobertura.geojson (onde há CAR).
 # Assim o mapa carrega só o estado escolhido, e um estado grande não estoura a memória.
 
@@ -298,11 +298,14 @@ def indice_car(car: gpd.GeoDataFrame) -> list:
             for r, p in zip(car.itertuples(), c)]
 
 
-def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> None:
+def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> list[str]:
+    """Publica o mapa, o índice e a mancha de risco do estado, e o CAR em blocos para os
+    incêndios. Devolve os nomes dos blocos gravados."""
     import tempfile
 
     import pyogrio
 
+    from common import car_blocos
     from common.blocos import gerar_pmtiles
 
     base = f"territorios/car/{uf}"
@@ -315,11 +318,17 @@ def publicar_car_uf(arm, uf: str, car: gpd.GeoDataFrame, falhas: dict) -> None:
         falhas[f"car_{uf}_pmtiles"] = str(e)[:300]
     arm.gravar_json(f"{base}_indice.json", indice_car(car), cache_segundos=3600)
     arm.gravar_json(f"{base}_risco.geojson", grade_risco(car), "application/geo+json", cache_segundos=3600)
-    # GeoPackage: todos os atributos, com índice espacial; os incêndios leem só a área com fogo
+    # CAR em blocos de ~28 km, com todos os atributos: a cada rodada, os incêndios leem só os blocos com fogo
+    blocos = car_blocos.dividir(car)
     with tempfile.TemporaryDirectory() as pasta:
-        arq = Path(pasta) / f"{uf}.gpkg"
-        pyogrio.write_dataframe(car.to_crs("EPSG:4326"), arq, layer="car", driver="GPKG", encoding="UTF-8")
-        arm.gravar(f"{base}.gpkg", arq.read_bytes(), "application/geopackage+sqlite3", cache_segundos=3600)
+        for nome, parte in blocos.items():
+            arq = Path(pasta) / f"{nome}.gpkg"
+            pyogrio.write_dataframe(parte, arq, layer="car", driver="GPKG", encoding="UTF-8")
+            arm.gravar(car_blocos.chave_bloco(uf, nome), arq.read_bytes(),
+                       "application/geopackage+sqlite3", cache_segundos=3600)
+            arq.unlink()
+    log.info("car %s: %d blocos para os incêndios", uf, len(blocos))
+    return sorted(blocos)
 
 
 def _minusculas(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -753,7 +762,7 @@ def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
             car = car.drop_duplicates("codigo") if "codigo" in car else car
             car = recortar_e_simplificar(car, FONTES["car"]["simplificar"])
             car = cruzar_car(car, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("emb"))
-            publicar_car_uf(arm, uf, car, falhas)
+            blocos = publicar_car_uf(arm, uf, car, falhas)
         except Exception as e:
             log.exception("car %s: falha ao processar", uf)
             falhas[f"car_{uf}"] = str(e)[:300]
@@ -764,6 +773,7 @@ def processar_car(arm, camadas: dict, falhas: dict, agora) -> dict:
             "municipios": int(_municipio_do_codigo(car["codigo"]).nunique()),
             "parcial": parcial,
             "caixa": [round(v, 4) for v in car.total_bounds],
+            "blocos": blocos,
             "atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         coberturas = [c[c["uf"] != uf] for c in coberturas] + [cobertura_municipios(car, uf)]

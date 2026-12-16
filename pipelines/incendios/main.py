@@ -443,28 +443,45 @@ def mascara_dos_focos(focos_gj: dict, passo: float = 0.05):
     return shapely.union_all([shapely.box(cx * passo, cy * passo, (cx + 1) * passo, (cy + 1) * passo) for cx, cy in celulas])
 
 
-def ler_car_dos_estados(arm, mascara) -> gpd.GeoDataFrame | None:
-    """Lê, de cada estado publicado, só os imóveis do CAR que tocam a área com fogo."""
+def _ler_gpkg(arm, chave: str, mascara) -> gpd.GeoDataFrame | None:
     import tempfile
     from pathlib import Path
 
     import pyogrio
 
-    estados = arm.ler_json("territorios/car/estados.json") or {}
-    partes = []
-    for uf in sorted(estados):
-        dados = arm.ler(f"territorios/car/{uf}.gpkg")
-        if not dados:
-            continue
-        with tempfile.TemporaryDirectory() as pasta:
-            arq = Path(pasta) / f"{uf}.gpkg"
-            arq.write_bytes(dados)
-            g = pyogrio.read_dataframe(arq, layer="car", columns=["codigo", "risco"], mask=mascara)
-        if len(g):
-            partes.append(g.to_crs("EPSG:4326"))
-    if not partes:
+    dados = arm.ler(chave)
+    if not dados:
         return None
-    return gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), geometry="geometry", crs="EPSG:4326")
+    with tempfile.TemporaryDirectory() as pasta:
+        arq = Path(pasta) / "car.gpkg"
+        arq.write_bytes(dados)
+        g = pyogrio.read_dataframe(arq, layer="car", columns=["codigo", "risco"], mask=mascara)
+    return g.to_crs("EPSG:4326") if len(g) else None
+
+
+def ler_car_dos_estados(arm, mascara) -> gpd.GeoDataFrame | None:
+    """Lê, de cada estado publicado, só os imóveis do CAR que tocam a área com fogo.
+
+    Estados publicados em blocos (~28 km): só os blocos que a área com fogo toca são
+    baixados. Estados antigos, com um arquivo só (<UF>.gpkg), continuam funcionando."""
+    from common import car_blocos
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    estados = arm.ler_json("territorios/car/estados.json") or {}
+    perto = car_blocos.blocos_que_tocam(mascara)
+    chaves = []
+    for uf in sorted(estados):
+        info = estados[uf] or {}
+        if "blocos" in info:
+            chaves += [car_blocos.chave_bloco(uf, n) for n in sorted(perto & set(info["blocos"]))]
+        else:
+            chaves.append(f"territorios/car/{uf}.gpkg")
+    # vários blocos ao mesmo tempo: o tempo é quase todo de espera pela rede
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        partes = [g for g in ex.map(lambda c: _ler_gpkg(arm, c, mascara), chaves) if g is not None]
+    log.info("car: %d arquivo(s) lido(s) perto do fogo", len(chaves))
+    return car_blocos.juntar(partes)
 
 
 def _ler_camada(arm, chave):

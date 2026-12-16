@@ -17,8 +17,10 @@ def _salvar(pasta, nome, gdf):
 
 
 def _car(ambiente, uf="PA"):
-    """CAR publicado de um estado, como GeoJSON (o pipeline grava um GeoPackage por estado)."""
-    return json.loads(gpd.read_file(ambiente / "territorios" / "car" / f"{uf}.gpkg").to_json())
+    """CAR publicado de um estado, como GeoJSON (o pipeline grava o estado em blocos de ~55 km)."""
+    from common import car_blocos
+    blocos = sorted((ambiente / "territorios" / "car" / "blocos" / uf).glob("*.gpkg"))
+    return json.loads(car_blocos.juntar([gpd.read_file(b) for b in blocos]).to_json())
 
 
 @pytest.fixture
@@ -254,7 +256,7 @@ def test_incendios_usam_o_car_por_estado(ambiente):
     saida = ambiente / "fogo"
     saida.mkdir(parents=True, exist_ok=True)
     (saida / "focos_48h.geojson").write_text(json.dumps(focos), encoding="utf-8")
-    t.executar()  # no fim, recalcula os incêndios lendo territorios/car/PA.gpkg
+    t.executar()  # no fim, recalcula os incêndios lendo os blocos do CAR do PA
     por_imovel = json.loads((ambiente / "incendios" / "por_imovel.json").read_text(encoding="utf-8"))
     assert "PA-1" in por_imovel
     inc = json.loads((ambiente / "incendios" / "incendios.geojson").read_text(encoding="utf-8"))
