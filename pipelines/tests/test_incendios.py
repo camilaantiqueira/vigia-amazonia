@@ -188,7 +188,9 @@ def test_apa_e_imovel_privado_nao_sao_prioridade():
 def test_assentamento_ambiental_e_prioridade():
     fs = [foco(-52.0 + i * D, -6.6, 1) for i in range(6)]
     for nome, prioridade in (("PDS SAO MALAQUIAS", True), ("PAE Ilha Grande", True),
-                             ("PROJETO DE ASSENTAMENTO FLORESTAL X", True), ("PA Nova Esperança", False)):
+                             ("PROJETO DE ASSENTAMENTO FLORESTAL X", True), ("PA Nova Esperança", False),
+                             # PA comum batizado com o nome da antiga fazenda "Florestal Maracassumé"
+                             ("PA FLORESTAL/MARACASSUMÉ", False)):
         fp = gpd.GeoDataFrame({"nome": [nome], "destinacao": ["Destinada"]},
                               geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
         r = inc.calcular(colecao(fs), AGORA, {"fp": fp})[0].iloc[0]

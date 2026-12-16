@@ -513,7 +513,7 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
                "celulas_novas_6h", "focos", "satelites", "primeira_deteccao", "ultima_deteccao", "horas_desde_ultima", "duracao_h",
                "passagens_viirs", "ultima_passagem_viirs_h",
                "terra_indigena", "uc_dominio_publico", "floresta_nao_destinada",
-               "floresta_propriedade_nao_identificada", "assentamento_ambiental", "floresta_destinada", "area_embargada", "car_carregado", "imoveis_car",
+               "floresta_propriedade_nao_identificada", "assentamento_ambiental", "floresta_destinada", "uc_outras", "area_embargada", "car_carregado", "imoveis_car",
                "imoveis_car_terra_publica", "geometry"]
     inc = inc[colunas].to_crs("EPSG:4326")
     return inc, por_imovel

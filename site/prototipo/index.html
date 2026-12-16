@@ -484,21 +484,25 @@ function usarIncendios(gj,status){
   pontosInc();kpis()};
  aplicar();$('#n-inc').textContent=fs.length.toLocaleString('pt-BR');
  FASES.forEach(t=>{const el=document.querySelector(`[data-fasen="${t.v}"]`);if(el)el.textContent=fs.filter(f=>f.properties.fase===t.v).length.toLocaleString('pt-BR')});REAL.add('inc');atualizarAviso();
- // as listas 1 a 3 são exclusivas (cada incêndio na primeira em que se encaixa); a 4 mostra todos os novos:
+ // as listas 1 a 4 são exclusivas (cada incêndio na primeira em que se encaixa); a 5 mostra todos os novos:
  // 1) prioridade máxima (grave em terra pública protegida ou área embargada); 2) grave e ativo
- // sobre imóvel do CAR; 3) outros graves e ativos; 4) novos nas últimas 6 h
+ // sobre imóvel do CAR; 3) em terra identificada sem prioridade; 4) sem identificação; 5) novos
  const porGrav=(a,b)=>b.properties.gravidade-a.properties.gravidade,ativo=p=>String(p.estado).startsWith('Ativo');
  const grave=p=>p.gravidade>=50&&ativo(p),maxi=p=>sim(p.prioridade_maxima);
  const maximos=fs.filter(f=>maxi(f.properties)).sort(porGrav);
  const privados=fs.filter(f=>!maxi(f.properties)&&grave(f.properties)&&Number(f.properties.imoveis_car)>0).sort(porGrav);
- const graves=fs.filter(f=>!maxi(f.properties)&&grave(f.properties)&&!(Number(f.properties.imoveis_car)>0)).sort(porGrav);
+ const resto=fs.filter(f=>!maxi(f.properties)&&grave(f.properties)&&!(Number(f.properties.imoveis_car)>0));
+ const identificada=p=>!!(String(p.floresta_destinada||'').trim()||String(p.uc_outras||'').trim());// terra identificada que não é prioridade
+ const identificadas=resto.filter(f=>identificada(f.properties)).sort(porGrav);
+ const graves=resto.filter(f=>!identificada(f.properties)).sort(porGrav);
  const JANELA_NOVOS=20;// h: a lista mostra o que começou neste período; a etiqueta NOVO continua só até 6 h
  const comecou=p=>Number(p.horas_desde_ultima)+Number(p.duracao_h);// horas desde a primeira detecção
  const soNovos=fs.filter(f=>comecou(f.properties)<=JANELA_NOVOS).sort((a,b)=>comecou(a.properties)-comecou(b.properties));// mais recentes primeiro, mesmo os que estão nas listas acima
  const grupos=[
   ['#b91c1c','Prioridade máxima','Graves em terra indígena, UC de domínio público, floresta pública não destinada ou sem dono identificado, assentamento ambiental do Incra (PDS, PAE, PAF) ou área embargada pelo Ibama.',maximos],
   ['#f97316','Graves e ativos em imóveis privados','Atingem imóveis do CAR. Só aparecem onde o CAR foi carregado.',privados],
-  ['#eab308','Incêndios graves e ativos - terras sem identificação','Graves e ativos onde o mapa não identificou terra pública protegida, área embargada nem imóvel do CAR.',graves],
+  ['#38bdf8','Graves e ativos em terras identificadas','Graves e ativos em floresta pública já destinada (como assentamentos comuns do Incra) ou em UC que permite imóvel privado (APA, ARIE, RPPN). Não estão entre as prioridades porque o uso dessas terras pode incluir moradia e roça.',identificadas],
+  ['#eab308','Incêndios graves e ativos - terras sem identificação','Graves e ativos onde o mapa não identificou nenhuma terra pública, área protegida, área embargada nem imóvel do CAR.',graves],
   ['#ff1744','Novos (últimas 20 h)','Incêndios que começaram nas últimas 20 h, do mais recente para o mais antigo. A etiqueta NOVO marca os das últimas 6 h. Os graves também aparecem nas listas acima.',soNovos,true]];
  const novos=[];// lista na ordem em que aparece, para o clique achar o incêndio
  const tag=p=>sim(p.novo)?'<span class="flag novo">NOVO</span> ':'';
