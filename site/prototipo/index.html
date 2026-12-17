@@ -51,7 +51,15 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .sample{margin:12px 18px 0;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--fire) 14%,transparent);font-size:13px}
 .sec{padding:14px 18px;border-bottom:1px solid var(--line)}
 .sec h2{margin:0 0 8px;font-size:15px;font-weight:800}
-.search{display:flex;gap:6px}
+.search{display:flex;gap:6px;position:relative}
+.sug{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0006;max-height:340px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rol) transparent}
+.sug[hidden]{display:none}
+.sug button{display:block;width:100%;text-align:left;padding:8px 12px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.sug button:last-child{border-bottom:0}
+.sug button.on,.sug button:hover{background:var(--chip)}
+.sug small{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+.sug b{color:var(--acc)}
+.sug .vazio{padding:10px 12px;color:var(--muted);font-size:13px}
 .search input{flex:1;font:16px Archivo,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .btn{font:600 14px Archivo,sans-serif;min-height:40px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .btn:hover{border-color:var(--accent)}.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -138,7 +146,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 </div>
 <div class="sec">
 <h2>Buscar</h2>
-<form class="search" id="sf"><span class="busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" list="ql" placeholder="Código do CAR, área ou coordenada" aria-label="Buscar"></span><datalist id="ql"></datalist><button class="btn ir" type="submit">Ir</button></form>
+<form class="search" id="sf"><span class="busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Código do CAR, área ou coordenada" aria-label="Buscar" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false"></span><div id="sug" class="sug" role="listbox" hidden></div><button class="btn ir" type="submit">Ir</button></form>
 <details class="menu" id="reg-menu" style="margin-top:10px"><summary><span id="reg-resumo">Ir para um estado</span></summary><div id="regions"></div></details>
 </div>
 <div class="sec">
@@ -403,10 +411,13 @@ let IDX=[];
 const caixaGeo=g=>{const xs=[],ys=[];JSON.stringify(g.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g,(_,x,y)=>{xs.push(+x);ys.push(+y)});return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
 let IDXI=null,BASE_DADOS='';
 function reindex(I){if(I)IDXI=I;I=IDXI;
- if(I){IDXC=[];IDX=['ti','uc','fp'].flatMap(k=>(I[k]||[]).map(r=>[r[0],r.slice(1,5),null]))}
+ if(I){IDXC=[];IDX=['ti','uc','fp'].flatMap(k=>(I[k]||[]).map(r=>[r[0],r.slice(1,5),null,k]))}
  else{IDXC=D.car.map(f=>{const p=f.properties,c=cen(f.geometry);return[p.codigo,c[0],c[1],+p.risco||0,p.sobreposicao&&p.sobreposicao!=='Nenhuma'?1:0,+p.focos_48h||0,...caixaGeo(f.geometry)]});
-  IDX=[...IDXC.map(r=>[r[0],r.slice(6,10),[r[1],r[2]]]),...['ti','uc','fp'].flatMap(k=>D[k].map(f=>[f.properties.nome,caixaGeo(f.geometry),null]))]}
- IDX=IDX.filter(([k])=>k);$('#ql').innerHTML=IDX.slice(0,3000).map(([k])=>`<option value="${esc(k)}">`).join('')}
+  IDX=[...IDXC.map(r=>[r[0],r.slice(6,10),[r[1],r[2]],'car']),...['ti','uc','fp'].flatMap(k=>D[k].map(f=>[f.properties.nome,caixaGeo(f.geometry),null,k]))]}
+ IDX=IDX.filter(([k])=>k).map(r=>(r.n=semAcento(r[0]),r))}
+const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+// lista de nomes (TI, UC, florestas públicas): só é baixada quando a pessoa usa a busca
+let nomesP=null;function carregarNomes(){if(!nomesP&&BASE_DADOS)nomesP=fetch(BASE_DADOS+'indice.json').then(r=>r.ok?r.json():null).then(I=>{if(I)reindex(I)}).catch(()=>{nomesP=null});return nomesP||Promise.resolve()}
 // CAR: o código traz estado e município (PA-1507300-...). A lista de cada município só é
 // baixada quando alguém busca um código dele (estados antigos: a lista do estado inteiro).
 let ESTCAR={};const BUSCA={};
@@ -415,15 +426,49 @@ function listaCar(uf,mun){const e=ESTCAR[uf]||{},chave=e.busca?uf+'/'+mun:uf;
  if(e.busca&&!e.busca.includes(mun))return Promise.resolve([]);
  if(!BUSCA[chave])BUSCA[chave]=fetch(BASE_DADOS+'car/'+(e.busca?'busca/'+chave+'.json':uf+'_indice.json')).then(r=>r.ok?r.json():[]).catch(()=>[]);
  return BUSCA[chave].then(l=>e.busca?l:l.filter(r=>String(r[0]).split('-')[1]===mun))}
-let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(async()=>{const c=codCar($('#q').value);if(!c)return;
- const l=await listaCar(c.uf,c.mun);$('#ql').innerHTML=l.slice(0,3000).map(r=>`<option value="${esc(r[0])}">`).join('')},250)});
+// sugestões da busca: no máximo 15, as que começam com o texto primeiro, com o tipo e o estado
+const TIPO_NOME={ti:'Terra indígena',uc:'Unidade de conservação',fp:'Floresta pública',car:'Imóvel do CAR'};
+function noAnel(p,a){let d=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const[xi,yi]=a[i],[xj,yj]=a[j];if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi)d=!d}return d}
+function ufDoPonto(p){if(!ESTADOS)return'';for(const f of ESTADOS.features){const g=f.geometry,ps=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+ if(ps.some(pol=>noAnel(p,pol[0])&&!pol.slice(1).some(b=>noAnel(p,b))))return String(f.properties.uf||'').toUpperCase()}return''}
+let SUG=[],SUGI=-1,ESCOLHA=null;
+const sugEl=$('#sug'),qEl=$('#q');
+function fecharSug(){sugEl.hidden=true;qEl.setAttribute('aria-expanded','false');SUGI=-1}
+function marcar(t,q){const i=semAcento(t).indexOf(q);return i<0?esc(t):esc(t.slice(0,i))+'<b>'+esc(t.slice(i,i+q.length))+'</b>'+esc(t.slice(i+q.length))}
+function mostrarSug(itens,q,vazio){SUG=itens;SUGI=-1;
+ sugEl.innerHTML=itens.length?itens.map((it,i)=>{const c=it[1],uf=it[3]==='car'?String(it[0]).slice(0,2):ufDoPonto(it[2]||[(c[0]+c[2])/2,(c[1]+c[3])/2]);
+  return `<button type="button" role="option" data-i="${i}">${marcar(String(it[0]),q)}<small>${TIPO_NOME[it[3]]||''}${uf?' · '+uf:''}</small></button>`}).join(''):`<div class="vazio">${vazio}</div>`;
+ sugEl.hidden=false;qEl.setAttribute('aria-expanded','true')}
+async function sugerir(){const v=qEl.value.trim(),q=semAcento(v);ESCOLHA=null;
+ if(/^-?\d+(?:[.,]\d+)?\s*[,; ]/.test(v)){fecharSug();return}            // coordenada
+ const c=codCar(v);
+ if(c){const l=await listaCar(c.uf,c.mun),Q=v.toUpperCase();if(qEl.value.trim()!==v)return;
+  const it=l.filter(r=>String(r[0]).toUpperCase().startsWith(Q)).slice(0,15).map(r=>[r[0],r.slice(6,10),[r[1],r[2]],'car']);
+  mostrarSug(it,q,'Nenhum imóvel com esse código neste município');return}
+ if(q.length<2){fecharSug();return}
+ await carregarNomes();if(qEl.value.trim()!==v)return;
+ const pont=r=>r.n===q?0:r.n.startsWith(q)?1:(' '+r.n).includes(' '+q)?2:3;
+ const it=IDX.filter(r=>r.n&&r.n.includes(q)).map(r=>[pont(r),r]).sort((a,b)=>a[0]-b[0]||a[1].n.length-b[1].n.length).slice(0,15).map(x=>x[1]);
+ mostrarSug(it,q,/^[a-z]{2}-?$/i.test(v)?'Digite o código completo do CAR (ex.: PA-1507300-...)':'Nada encontrado')}
+function escolher(i){const it=SUG[i];if(!it)return;ESCOLHA=it;qEl.value=it[0];fecharSug();$('#sf').requestSubmit()}
+let tq;qEl.addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(sugerir,150)});
+qEl.addEventListener('focus',()=>{carregarNomes();if(qEl.value.trim())sugerir();
+ // no celular, sobe a busca para o topo do painel, para as sugestões caberem acima do teclado
+ if(CEL.matches)setTimeout(()=>{const sd=$('aside.side');sd.scrollTop+=$('#sf').getBoundingClientRect().top-sd.getBoundingClientRect().top-8},250)});
+qEl.addEventListener('keydown',e=>{if(sugEl.hidden)return;const n=SUG.length;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!n)return;SUGI=(SUGI+(e.key==='ArrowDown'?1:-1)+n)%n;
+  sugEl.querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===SUGI);if(i===SUGI)b.scrollIntoView({block:'nearest'})})}
+ else if(e.key==='Enter'&&SUGI>=0){e.preventDefault();escolher(SUGI)}else if(e.key==='Escape')fecharSug()});
+sugEl.addEventListener('mousedown',e=>e.preventDefault());// não tira o foco da caixa antes do clique
+sugEl.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)escolher(+b.dataset.i)});
+qEl.addEventListener('blur',()=>setTimeout(fecharSug,120));
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();const q=$('#q').value.trim();if(!q)return;
  const m=q.match(/^(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)$/);
  if(m){const lat=+m[1].replace(',','.'),lng=+m[2].replace(',','.');map.flyTo({center:[lng,lat],zoom:11});return}
- let hit=null;const c=codCar(q);
+ fecharSug();let hit=ESCOLHA&&String(ESCOLHA[0])===q&&ESCOLHA[3]!=='car'?ESCOLHA:null;const c=hit?null:codCar(q);
  if(c){const l=await listaCar(c.uf,c.mun),Q=q.toUpperCase(),r=l.find(r=>String(r[0]).toUpperCase()===Q)||l.find(r=>String(r[0]).toUpperCase().includes(Q));
   if(r){hit=[r[0],r.slice(6,10),[r[1],r[2]]];if(!CARUF[c.uf]&&alternarCarUF){$('#caruf-'+c.uf)&&($('#caruf-'+c.uf).checked=true);await alternarCarUF(c.uf,true,{voar:false})}}}
- if(!hit)hit=IDX.find(([k])=>k.toLowerCase()===q.toLowerCase())||IDX.find(([k])=>k.toLowerCase().includes(q.toLowerCase()));
+ if(!hit){await carregarNomes();const Q=semAcento(q);hit=IDX.find(r=>r.n===Q)||IDX.find(r=>r.n&&r.n.includes(Q))}
  if(!hit){toast(c?'Código do CAR não encontrado neste município':'Nada encontrado');return}
  const[o,s_,l,n]=hit[1];map.fitBounds([[o,s_],[l,n]],{padding:60,maxZoom:hit[2]?14:12});
  // espera os blocos do mapa carregarem para abrir a ficha do ponto
@@ -572,8 +617,8 @@ if(location.protocol.startsWith('http')){
  const abs=u=>new URL(u,location.href).href;
  // o servidor precisa entregar pedaços de arquivo (HTTP 206) para o PMTiles funcionar
  const temPmtiles=u=>fetch(u,{headers:{Range:'bytes=0-15'}}).then(r=>r.status===206?'ok':r.ok?'sem-range':'nao').catch(()=>'nao');
- Promise.all([fetch(bt+'status.json').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bt+'indice.json').then(r=>r.ok?r.json():null).catch(()=>null)])
- .then(async([status,I])=>{let avisouRange=false;if(status&&status.fp_por_destinacao)contarFp(status.fp_por_destinacao);
+ Promise.all([fetch(bt+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
+ .then(async([status])=>{BASE_DADOS=bt;let avisouRange=false;if(status&&status.fp_por_destinacao)contarFp(status.fp_por_destinacao);
   // limites dos estados (IBGE), para o contorno do estado selecionado
   temPmtiles(bt+'municipios.pmtiles').then(t=>{if(t==='ok')(carregado?camadasMunicipios(bt,abs):map.once('load',()=>camadasMunicipios(bt,abs)))});
   fetch(bt+'estados.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(!gj)return;ESTADOS=gj;
@@ -600,7 +645,7 @@ if(location.protocol.startsWith('http')){
     if(n!=null){CONT[id]=n;$('#n-'+id).textContent=n.toLocaleString('pt-BR')}REAL.add(id);continue}
    if(t==='sem-range'&&!avisouRange){avisouRange=true;toast('Para o mapa ficar leve, rode: python site/servir.py')}
    fetch(bt+ARQ[id]+'.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(gj)usarCamadaReal(id,gj)}).catch(()=>{})}
-  if(I)reindex(I);atualizarAviso()})}
+  atualizarAviso()})}
 }
 </script>
 </body>
