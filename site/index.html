@@ -36,12 +36,26 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .head .status i{flex:none;margin-top:5px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
 .dados-n{font-size:12.5px;color:var(--muted)}
 .tab-p{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;background:var(--chip);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.tab-p th{font-weight:600;color:var(--muted);font-size:11.5px;padding:7px 6px 5px;text-align:right}
+.tab-p th{font-weight:600;color:var(--muted);font-size:11.5px;padding:7px 6px 5px;text-align:right;white-space:nowrap}
+.tab-p td:not(:first-child){white-space:nowrap}
 .tab-p th:first-child,.tab-p td:first-child{text-align:left;padding-left:10px}
 .tab-p td{padding:5px 6px;text-align:right;border-top:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
 .tab-p td:last-child,.tab-p th:last-child{padding-right:10px}
 .tab-p tr.tot td{color:var(--ink);font-weight:700;font-size:14px}
 .tab-p tr.tot td:not(:first-child){color:#f87171}
+.tab-p tr.cat td{color:var(--ink);font-weight:600;font-size:13px}
+.tab-p tr.sub td:first-child{padding-left:24px;font-size:12px}
+.tab-p tr.sub td{font-size:12px}
+.tab-p tr.tot td:not(:first-child){color:var(--ink)}
+.tab-p tr.cat.prot td:not(:first-child){color:#f87171}
+.tab-p .pct{display:block;font-size:10.5px;font-weight:400;color:var(--muted)}
+.tab-p .bol{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.grupo-x>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:2px 0}
+.grupo-x>summary::-webkit-details-marker{display:none}
+.grupo-x>summary h3{margin:0}
+.grupo-x>summary::after{content:'';width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 4px 4px 0;transition:transform .15s}
+.grupo-x[open]>summary::after{transform:rotate(-135deg);margin-bottom:0}
+.grupo-x[open]>summary{margin-bottom:6px}
 .tab-p .col{font-size:11px;font-weight:400;color:var(--muted);font-style:italic}
 .nota-p{font-size:11px;color:var(--muted);margin:6px 2px 0}
 .grupo-n+.grupo-n{margin-top:12px}
@@ -616,15 +630,30 @@ setTimeout(()=>{if(!REAL.size){$('#aviso').hidden=false;$('#real-status').textCo
 function atualizarAviso(){$('#aviso').hidden=REAL.size>0;if(REAL.has('inc')||REAL.has('fogo'))fimInicial();
  {const chip=k=>`<span><b>${(CONT[k]??D[k].length).toLocaleString('pt-BR')}</b>${NOMES[k]}</span>`,
   grupo=(t,ks)=>{const c=ks.filter(k=>REAL.has(k));return c.length?`<div class="grupo-n"><h3>${t}</h3><div class="chips-n">${c.map(chip).join('')}</div></div>`:''};
-  $('#real-status').innerHTML=(grupo('Fogo · últimas 48 h',['inc','fogo'])+tabelaProtegidas()+grupo('Terras e cadastros',['ti','uc','fp','emb','car']))||'Carregando…'}}
+  // terras e cadastros: recolhido, abre ao clicar (o fogo e a tabela ficam sempre à vista)
+  const terras=grupo('Terras e cadastros',['ti','uc','fp','emb','car']).replace('<div class="grupo-n"><h3>Terras e cadastros</h3>',
+   `<details class="grupo-n grupo-x"${TERRAS_ABERTO?' open':''}><summary><h3>Terras e cadastros</h3></summary>`).replace(/<\/div><\/div>$/,'</div></details>');
+  $('#real-status').innerHTML=(grupo('Fogo · últimas 48 h',['inc','fogo'])+tabelaProtegidas()+terras)||'Carregando…';
+  const dx=$('#real-status .grupo-x');if(dx)dx.ontoggle=()=>{TERRAS_ABERTO=dx.open}}}
+var TERRAS_ABERTO=false;
 // incêndios em terra indígena, UC de domínio público e floresta pública não destinada (48 h, 3 e 7 dias)
 var PROT=null;
 function tabelaProtegidas(){if(!PROT||!PROT.janelas)return'';const J=PROT.janelas,ks=['48h','3d','7d'];
- const n=(k,c)=>{const j=J[k]||{};return j.completo?(+j[c]||0).toLocaleString('pt-BR'):'<span class="col">coletando</span>'};
- const linha=(rot,c,cls='')=>`<tr${cls?` class="${cls}"`:''}><td>${rot}</td>${ks.map(k=>`<td>${n(k,c)}</td>`).join('')}</tr>`;
- return `<div class="grupo-n"><h3>Incêndios em terras públicas protegidas</h3><table class="tab-p"><thead><tr><th></th><th>48 h</th><th>3 dias</th><th>7 dias</th></tr></thead><tbody>`+
-  linha('Total','total','tot')+linha('Terra indígena','ti')+linha('UC de domínio público','uc')+linha('Floresta pública não destinada','fp')+
-  `</tbody></table><p class="nota-p">Um incêndio que pega mais de uma área conta uma vez no total.</p></div>`}
+ const nv=v=>(+v||0).toLocaleString('pt-BR');
+ const n=(k,c,pct)=>{const j=J[k]||{};if(!j.completo)return'<span class="col">coletando</span>';
+  return nv(j[c])+(pct&&j.todos?`<span class="pct">${Math.round(100*(+j[c]||0)/j.todos)}%</span>`:'')};
+ const linha=(rot,c,cls='',cor='',pct=false)=>`<tr${cls?` class="${cls}"`:''}><td>${cor?`<span class="bol" style="background:${cor}"></span>`:''}${rot}</td>${ks.map(k=>`<td>${n(k,c,pct)}</td>`).join('')}</tr>`;
+ const cab=`<table class="tab-p"><thead><tr><th></th><th>48 h</th><th>3 dias</th><th>7 dias</th></tr></thead><tbody>`;
+ if(J['48h']&&J['48h'].todos===undefined)  // formato antigo do robô: só as terras protegidas
+  return `<div class="grupo-n"><h3>Incêndios em terras públicas protegidas</h3>${cab}`+linha('Total','total','tot')+linha('Terra indígena','ti')+linha('UC de domínio público','uc')+linha('Floresta pública não destinada','fp')+
+   `</tbody></table><p class="nota-p">Um incêndio que pega mais de uma área conta uma vez no total.</p></div>`;
+ return `<div class="grupo-n"><h3>Onde estão os incêndios</h3>${cab}`+
+  linha('Todos os incêndios','todos','tot')+
+  linha('Terras públicas protegidas','prot','cat prot','#e8452c',true)+linha('Terra indígena','ti','sub')+linha('UC de domínio público','uc','sub')+linha('Floresta pública não destinada','fp','sub')+
+  linha('Imóveis privados (CAR)','car','cat','#f2a541',true)+
+  linha('Outras terras identificadas','outras','cat','#38bdf8',true)+
+  linha('Sem identificação ou CAR não carregado','sem','cat','#a3a3a3',true)+
+  `</tbody></table><p class="nota-p">Cada incêndio entra numa linha só, na primeira que se aplica, de cima para baixo. As linhas de terra indígena, UC e floresta pública são o detalhe das terras protegidas: um incêndio que pega duas delas aparece nas duas. "Outras terras identificadas": florestas públicas já destinadas ou sem dono identificado, UCs que permitem imóvel privado (como APAs) e áreas embargadas.</p></div>`}
 function contarFp(c){FPT.forEach(t=>{const el=document.querySelector(`[data-fpn="${t.v}"]`);if(el)el.textContent=c[t.v]?c[t.v].toLocaleString('pt-BR'):'0'})}
 function usarCamadaReal(id,gj,st){
  if(!gj||!Array.isArray(gj.features)){toast('Arquivo inválido');return}

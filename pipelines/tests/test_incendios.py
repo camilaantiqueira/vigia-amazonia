@@ -222,27 +222,40 @@ def _linha(lon, lat, horas, sat="NPP-375"):
     return [lon, lat, MS(AGORA - timedelta(hours=horas)), sat]
 
 
-def test_contagem_em_terras_protegidas_por_janela():
+def test_onde_estao_os_incendios_por_janela():
     ti = gpd.GeoDataFrame({"nome": ["TI A"]}, geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
     uc = gpd.GeoDataFrame({"nome": ["Parque", "APA"], "regime": ["Proíbe imóvel privado", "Permite imóvel privado"]},
                           geometry=[box(-50.1, -5.1, -49.9, -4.9), box(-48.1, -4.1, -47.9, -3.9)], crs="EPSG:4326")
     fp = gpd.GeoDataFrame({"nome": ["FP", "FP2"], "destinacao": ["Não destinada", "Destinada"]},
                           geometry=[box(-52.1, -6.7, -51.9, -6.5), box(-46.1, -3.1, -45.9, -2.9)], crs="EPSG:4326")
+    car = gpd.GeoDataFrame({"codigo": ["PA-1500000-X"], "risco": [0]}, geometry=[box(-44.1, -2.1, -43.9, -1.9)], crs="EPSG:4326")
     hist = {"desde": (AGORA - timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": [
         _linha(-52.0, -6.6, 2), _linha(-52.0 + D, -6.6, 3),   # um incêndio, em TI e FP ao mesmo tempo (48 h)
-        _linha(-50.0, -5.0, 60),                              # parque: só entra a partir de 3 dias
-        _linha(-48.0, -4.0, 5),                               # APA: não conta
-        _linha(-46.0, -3.0, 5),                               # floresta destinada: não conta
-        _linha(-50.0, -5.0 + 0.5, 100),                       # fora de tudo
-        _linha(-52.05, -6.55, 150),                           # TI, 6 dias atrás: só na semana (outro incêndio)
+        _linha(-50.0, -5.0, 60),                              # parque: só a partir de 3 dias
+        _linha(-48.0, -4.0, 5),                               # APA: outras terras identificadas
+        _linha(-46.0, -3.0, 5),                               # floresta destinada: outras
+        _linha(-44.0, -2.0, 30),                              # imóvel do CAR
+        _linha(-40.0, -8.0, 100),                             # fora de tudo: sem identificação (semana)
+        _linha(-52.05, -6.55, 150),                           # TI, 6 dias atrás (outro incêndio)
     ]}
-    r = inc.contar_terras_protegidas(hist, AGORA, ti, uc, fp)["janelas"]
-    assert r["48h"] == {"total": 1, "ti": 1, "uc": 0, "fp": 1, "completo": True}
-    assert r["3d"]["total"] == 2 and r["3d"]["uc"] == 1
-    assert r["7d"]["total"] == 3 and r["7d"]["ti"] == 2 and r["7d"]["completo"] is True
+    camadas = {"ti": ti, "uc": uc, "fp": fp, "car": car}
+    r = inc.contar_onde(hist, AGORA, camadas)["janelas"]
+    assert {k: r["48h"][k] for k in ("todos", "prot", "ti", "uc", "fp", "car", "outras", "sem")} == \
+        {"todos": 4, "prot": 1, "ti": 1, "uc": 0, "fp": 1, "car": 1, "outras": 2, "sem": 0}
+    assert r["3d"]["todos"] == 5 and r["3d"]["prot"] == 2 and r["3d"]["uc"] == 1
+    w = r["7d"]
+    assert w["todos"] == 7 and w["prot"] == 3 and w["sem"] == 1 and w["completo"] is True
+    assert w["prot"] + w["car"] + w["outras"] + w["sem"] == w["todos"]  # cada incêndio numa linha só
+
+
+def test_48h_usa_os_mesmos_incendios_do_mapa():
+    gdf, _ = inc.calcular(colecao([foco(-52.0, -6.6, 1), foco(-50.0, -5.0, 2)]), AGORA)
+    hist = {"desde": (AGORA - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": []}
+    r = inc.contar_onde(hist, AGORA, {}, inc_48h=gdf)["janelas"]
+    assert r["48h"]["todos"] == len(gdf) == 2 and r["48h"]["sem"] == 2
 
 
 def test_contagem_marca_janela_incompleta():
     hist = {"desde": (AGORA - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": []}
-    r = inc.contar_terras_protegidas(hist, AGORA)["janelas"]
+    r = inc.contar_onde(hist, AGORA)["janelas"]
     assert r["48h"]["completo"] and not r["3d"]["completo"] and not r["7d"]["completo"]

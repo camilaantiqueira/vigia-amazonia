@@ -541,57 +541,73 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     return inc, por_imovel
 
 
-def _areas_protegidas(ti=None, uc=None, fp=None) -> dict:
-    """As áreas onde o PL 4450/2021 proibiria o CAR e que o mapa tem: terra indígena,
-    UC de domínio público e floresta pública não destinada."""
-    areas = {}
-    if ti is not None and not ti.empty:
-        areas["ti"] = ti
-    if uc is not None and not uc.empty:
-        areas["uc"] = uc[uc["regime"] == "Proíbe imóvel privado"] if "regime" in uc else uc
-    if fp is not None and not fp.empty and "destinacao" in fp:
-        areas["fp"] = fp[fp["destinacao"] == "Não destinada"]
-    return {k: v for k, v in areas.items() if not v.empty}
+def categorias(inc: gpd.GeoDataFrame) -> pd.DataFrame:
+    """Onde está cada incêndio, numa categoria só (a primeira que se aplica):
+      prot    terra pública protegida: terra indígena, UC de domínio público ou floresta
+              pública não destinada (as áreas onde o PL 4450/2021 proibiria o CAR)
+      car     imóvel privado do CAR, fora dessas áreas
+      outras  outra terra identificada: floresta pública destinada ou sem dono identificado,
+              assentamento ambiental, UC que permite imóvel privado (APA etc.), área embargada
+      sem     nada identificado (ou o CAR da região não foi carregado)
+    As colunas ti, uc e fp detalham as protegidas (um incêndio pode estar em mais de uma)."""
+    vazio = lambda c: (inc[c].astype(str) != "") if c in inc else pd.Series(False, index=inc.index)  # noqa: E731
+    d = pd.DataFrame({"ti": vazio("terra_indigena"), "uc": vazio("uc_dominio_publico"), "fp": vazio("floresta_nao_destinada")},
+                     index=inc.index)
+    prot = d["ti"] | d["uc"] | d["fp"]
+    car = (inc["imoveis_car"] > 0) if "imoveis_car" in inc else pd.Series(False, index=inc.index)
+    outras = (vazio("floresta_destinada") | vazio("uc_outras") | vazio("assentamento_ambiental")
+              | vazio("floresta_propriedade_nao_identificada") | vazio("area_embargada"))
+    d["cat"] = np.select([prot, car, outras], ["prot", "car", "outras"], default="sem")
+    return d
 
 
-def contar_terras_protegidas(historico: dict, agora: datetime, ti=None, uc=None, fp=None) -> dict:
-    """Incêndios com algum foco em terra protegida nas últimas 48 h, 3 dias e 7 dias.
+def _resumo(d: pd.DataFrame, completo: bool) -> dict:
+    cat = d["cat"].value_counts() if len(d) else pd.Series(dtype=int)
+    r = {"todos": int(len(d)), **{k: int(cat.get(k, 0)) for k in ("prot", "car", "outras", "sem")},
+         **{k: int(d[k].sum()) if len(d) else 0 for k in ("ti", "uc", "fp")}, "completo": completo}
+    r["total"] = r["prot"]  # nome antigo: incêndios em terras protegidas
+    return r
 
-    Os focos da semana são agrupados uma vez (as mesmas regras dos incêndios). Um incêndio
-    conta numa janela se teve algum foco dentro da área nesse período; no total, um
-    incêndio que pegou mais de uma área conta uma vez. "completo" diz se o histórico já
-    cobre a janela inteira (nos primeiros dias depois de ligar, a de 7 dias não cobre)."""
+
+def contar_onde(historico: dict, agora: datetime, camadas: dict | None = None, inc_48h=None) -> dict:
+    """Onde estão os incêndios das últimas 48 h, 3 dias e 7 dias (veja `categorias`).
+
+    48 h: os mesmos incêndios de incendios.geojson, quando `inc_48h` vem junto. 3 e 7 dias:
+    os focos da semana são agrupados uma vez, com as mesmas regras; para cada janela, cada
+    incêndio é desenhado só com os focos daquele período e cruzado com as camadas.
+    "completo" diz se o histórico já cobre a janela inteira."""
+    camadas = camadas or {}
     agora_ms = int(agora.timestamp() * 1000)
-    focos = {"features": [{"geometry": {"type": "Point", "coordinates": [r[0], r[1]]},
-                           "properties": {"t": r[2], "satelite": r[3]}}
-                          for r in historico.get("focos", []) if agora_ms - r[2] <= 168 * HORA]}
-    df = focos_para_tabela(focos)
     try:
         desde = datetime.strptime(historico.get("desde", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
         desde = agora
     horas_cobertas = (agora - desde).total_seconds() / 3600
-    vazio = {"total": 0, "ti": 0, "uc": 0, "fp": 0}
-    saida = {"atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"), "historico_desde": historico.get("desde"),
-             "janelas": {k: {**vazio, "completo": horas_cobertas >= h - 1} for k, h in JANELAS_PROTEGIDAS.items()}}
-    areas = _areas_protegidas(ti, uc, fp)
-    if df.empty or not areas:
-        return saida
-    df["incendio"] = agrupar(df)
-    pts = gpd.GeoDataFrame(df[["t", "incendio"]], geometry=gpd.points_from_xy(df["lon"], df["lat"]), crs="EPSG:4326")
-    dentro = {}
-    for k, camada in areas.items():
-        pares = gpd.sjoin(pts, camada[["geometry"]].to_crs(pts.crs), predicate="within", how="inner")
-        dentro[k] = pares[~pares.index.duplicated()][["t", "incendio"]]
+    saida = {"atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"), "historico_desde": historico.get("desde"), "janelas": {}}
+    df = focos_para_tabela({"features": [{"geometry": {"type": "Point", "coordinates": [r[0], r[1]]},
+                                          "properties": {"t": r[2], "satelite": r[3]}}
+                                         for r in historico.get("focos", []) if agora_ms - r[2] <= 168 * HORA]})
+    if len(df):
+        df["incendio"] = agrupar(df)
     for nome, horas in JANELAS_PROTEGIDAS.items():
-        limite = agora_ms - horas * HORA
-        todos = set()
-        for k, d in dentro.items():
-            ids = set(d.loc[d["t"] >= limite, "incendio"].tolist())
-            saida["janelas"][nome][k] = len(ids)
-            todos |= ids
-        saida["janelas"][nome]["total"] = len(todos)
+        completo = horas_cobertas >= horas - 1
+        if nome == "48h" and inc_48h is not None:
+            saida["janelas"][nome] = _resumo(categorias(inc_48h), True)
+            continue
+        d = df[df["t"] >= agora_ms - horas * HORA] if len(df) else df
+        if d.empty:
+            saida["janelas"][nome] = _resumo(pd.DataFrame(columns=["ti", "uc", "fp", "cat"]), completo)
+            continue
+        inc = _desenhar(medir(d, agora_ms).drop(columns=["_cx", "_cy"]))
+        inc = contexto(inc, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"), camadas.get("car"),
+                       camadas.get("emb"), camadas.get("car_cobertura"))
+        saida["janelas"][nome] = _resumo(categorias(inc), completo)
     return saida
+
+
+def focos_do_historico(historico: dict) -> dict:
+    return {"features": [{"geometry": {"type": "Point", "coordinates": [r[0], r[1]]}, "properties": {"t": r[2]}}
+                         for r in historico.get("focos", [])]}
 
 
 def executar(arm=None, agora: datetime | None = None) -> dict:
@@ -604,9 +620,17 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
     arm = arm or Armazenamento(ler_config())
     agora = agora or datetime.now(timezone.utc)
     focos = arm.ler_json(CHAVE_FOCOS) or {"features": []}
+    hist = arm.ler_json(CHAVE_HISTORICO)
+    if hist is None:  # antes do primeiro histórico: só as 48 h que já existem
+        hist = {"desde": (agora - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": [
+            [f["geometry"]["coordinates"][0], f["geometry"]["coordinates"][1], f["properties"]["t"], f["properties"].get("satelite", "")]
+            for f in focos.get("features", []) if f.get("geometry") and f.get("properties", {}).get("t")]}
     camadas = {k: _ler_camada(arm, f"territorios/{arq}.geojson")
                for k, arq in (("ti", "ti"), ("uc", "uc"), ("fp", "florestas_publicas"), ("emb", "embargos"))}
-    mascara = mascara_dos_focos(focos)
+    # o CAR perto dos focos da semana (inclui os das 48 h): lido uma vez, para tudo
+    mascara = mascara_dos_focos(focos_do_historico(hist))
+    if mascara is None:
+        mascara = mascara_dos_focos(focos)
     camadas["car"] = ler_car_dos_estados(arm, mascara) if mascara is not None else None
     camadas["car_cobertura"] = _ler_camada(arm, "territorios/car/cobertura.geojson")
     camadas["mun"] = _ler_camada(arm, "territorios/municipios.geojson")
@@ -634,13 +658,8 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
         "camadas_de_contexto": [k for k, v in camadas.items() if v is not None],
         "falhas": falhas,
     }
-    hist = arm.ler_json(CHAVE_HISTORICO)
-    if hist is None:  # antes do primeiro histórico: só as 48 h que já existem
-        hist = {"desde": (agora - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": [
-            [f["geometry"]["coordinates"][0], f["geometry"]["coordinates"][1], f["properties"]["t"], f["properties"].get("satelite", "")]
-            for f in focos.get("features", []) if f.get("geometry") and f.get("properties", {}).get("t")]}
     try:
-        prot = contar_terras_protegidas(hist, agora, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"))
+        prot = contar_onde(hist, agora, camadas, inc_48h=inc)
         arm.gravar_json(SAIDA_PROTEGIDAS, prot, cache_segundos=300)
         status["terras_protegidas"] = {k: v["total"] for k, v in prot["janelas"].items()}
     except Exception as e:
