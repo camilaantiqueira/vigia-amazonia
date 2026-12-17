@@ -98,6 +98,9 @@ def test_executar_grava_saidas(tmp_path, monkeypatch):
     gj = json.loads((tmp_path / "incendios" / "incendios.geojson").read_text(encoding="utf-8"))
     assert gj["features"][0]["properties"]["id"] == "I1"
     assert (tmp_path / "incendios" / "incendios.pmtiles").read_bytes()[:7] == b"PMTiles"
+    prot = json.loads((tmp_path / "incendios" / "terras_protegidas.json").read_text(encoding="utf-8"))
+    assert prot["janelas"]["48h"]["completo"] and not prot["janelas"]["7d"]["completo"]
+    assert "terras_protegidas" in status
 
 
 def test_contexto_diferencia_sem_car_de_car_nao_baixado():
@@ -213,3 +216,33 @@ def test_floresta_destinada_aparece_no_onde_mas_nao_e_prioridade():
     assert "Floresta pública destinada: PA NOVA ESPERANCA" in r["onde"]
     assert "não verificada" not in r["onde"]
     assert not r["prioridade_maxima"]
+
+
+def _linha(lon, lat, horas, sat="NPP-375"):
+    return [lon, lat, MS(AGORA - timedelta(hours=horas)), sat]
+
+
+def test_contagem_em_terras_protegidas_por_janela():
+    ti = gpd.GeoDataFrame({"nome": ["TI A"]}, geometry=[box(-52.1, -6.7, -51.9, -6.5)], crs="EPSG:4326")
+    uc = gpd.GeoDataFrame({"nome": ["Parque", "APA"], "regime": ["Proíbe imóvel privado", "Permite imóvel privado"]},
+                          geometry=[box(-50.1, -5.1, -49.9, -4.9), box(-48.1, -4.1, -47.9, -3.9)], crs="EPSG:4326")
+    fp = gpd.GeoDataFrame({"nome": ["FP", "FP2"], "destinacao": ["Não destinada", "Destinada"]},
+                          geometry=[box(-52.1, -6.7, -51.9, -6.5), box(-46.1, -3.1, -45.9, -2.9)], crs="EPSG:4326")
+    hist = {"desde": (AGORA - timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": [
+        _linha(-52.0, -6.6, 2), _linha(-52.0 + D, -6.6, 3),   # um incêndio, em TI e FP ao mesmo tempo (48 h)
+        _linha(-50.0, -5.0, 60),                              # parque: só entra a partir de 3 dias
+        _linha(-48.0, -4.0, 5),                               # APA: não conta
+        _linha(-46.0, -3.0, 5),                               # floresta destinada: não conta
+        _linha(-50.0, -5.0 + 0.5, 100),                       # fora de tudo
+        _linha(-52.05, -6.55, 150),                           # TI, 6 dias atrás: só na semana (outro incêndio)
+    ]}
+    r = inc.contar_terras_protegidas(hist, AGORA, ti, uc, fp)["janelas"]
+    assert r["48h"] == {"total": 1, "ti": 1, "uc": 0, "fp": 1, "completo": True}
+    assert r["3d"]["total"] == 2 and r["3d"]["uc"] == 1
+    assert r["7d"]["total"] == 3 and r["7d"]["ti"] == 2 and r["7d"]["completo"] is True
+
+
+def test_contagem_marca_janela_incompleta():
+    hist = {"desde": (AGORA - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": []}
+    r = inc.contar_terras_protegidas(hist, AGORA)["janelas"]
+    assert r["48h"]["completo"] and not r["3d"]["completo"] and not r["7d"]["completo"]

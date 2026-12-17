@@ -10,7 +10,9 @@ A cada execução (agendada a cada 30 minutos):
   3. mantém os focos dentro da área de recorte (variável RECORTE; veja common/limites.py);
   4. junta, remove duplicados e descarta o que tiver mais de 48 horas;
   5. publica fogo/focos_48h.geojson, fogo/status.json e fogo/estado.json;
-  6. agrupa os focos em incêndios com nota de gravidade (veja incendios/main.py).
+  6. guarda uma semana de focos, compacta, em fogo/historico_7d.json (só para as
+     contagens de 3 e 7 dias; o site não baixa este arquivo);
+  7. agrupa os focos em incêndios com nota de gravidade (veja incendios/main.py).
 
 Rodar: na pasta pipelines/, `python -m fogo.main`
 """
@@ -32,6 +34,8 @@ MAX_ARQUIVOS_POR_EXECUCAO = 300  # 48 h = 288 arquivos de 10 min
 CHAVE_GEOJSON = "fogo/focos_48h.geojson"
 CHAVE_STATUS = "fogo/status.json"
 CHAVE_ESTADO = "fogo/estado.json"
+CHAVE_HISTORICO = "fogo/historico_7d.json"
+JANELA_HISTORICO = timedelta(days=7)
 PADRAO_NOME = re.compile(r"focos_10min_(\d{8})_(\d{4})\.csv")
 
 log = logging.getLogger("fogo")
@@ -102,6 +106,24 @@ def juntar(existentes: list[dict], novos: list[dict], agora: datetime) -> list[d
     return sorted(vistos.values(), key=lambda f: f["properties"]["t"], reverse=True)
 
 
+def atualizar_historico(hist: dict | None, features: list[dict], agora: datetime) -> dict:
+    """Semana de focos, compacta: [lon, lat, t (ms), satélite]. Junta os focos das últimas
+    48 h com o histórico, tira repetidos e o que passou de 7 dias. "desde" diz a partir de
+    quando o histórico está completo (na primeira vez, 48 h antes de agora)."""
+    limite = int((agora - JANELA_HISTORICO).timestamp() * 1000)
+    linhas = {}
+    for r in (hist or {}).get("focos", []):
+        if len(r) >= 4 and r[2] >= limite:
+            linhas[(r[0], r[1], r[2], r[3])] = r
+    for f in features:
+        (lon, lat), p = f["geometry"]["coordinates"][:2], f["properties"]
+        r = [round(lon, 5), round(lat, 5), int(p["t"]), p.get("satelite", "")]
+        if r[2] >= limite:
+            linhas[tuple(r)] = r
+    desde = (hist or {}).get("desde") or (agora - JANELA).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"desde": desde, "focos": sorted(linhas.values(), key=lambda r: r[2])}
+
+
 # ---------- execução ----------
 
 def _sessao():
@@ -147,6 +169,12 @@ def executar(agora: datetime | None = None) -> dict:
 
     features = juntar(atual["features"], novos, agora)
     arm.gravar_json(CHAVE_GEOJSON, {"type": "FeatureCollection", "features": features}, "application/geo+json", cache_segundos=300)
+
+    try:  # o histórico é um extra: um erro aqui não derruba os focos
+        hist = atualizar_historico(arm.ler_json(CHAVE_HISTORICO), features, agora)
+        arm.gravar_json(CHAVE_HISTORICO, hist, cache_segundos=0)
+    except Exception as e:
+        log.warning("histórico de 7 dias: %s", e)
 
     janela_nomes = [n for n in sorted(ja_processados | set(ok)) if (h := hora_do_arquivo(n)) and h >= agora - JANELA]
     arm.gravar_json(CHAVE_ESTADO, {"processados": janela_nomes}, cache_segundos=0)

@@ -39,7 +39,9 @@ CAR não foi baixado. APA e outras UCs que permitem imóvel privado ficam de for
 
 Entrada: fogo/focos_48h.geojson (pipeline fogo) e, se existirem, as camadas de
 territorios/. Saída: incendios/incendios.geojson, incendios.pmtiles, por_imovel.json
-e status.json.
+e status.json. Com fogo/historico_7d.json (uma semana de focos), também
+incendios/terras_protegidas.json: quantos incêndios tiveram focos em terra indígena,
+UC de domínio público e floresta pública não destinada nas últimas 48 h, 3 e 7 dias.
 
 Rodar: na pasta pipelines/, `python -m incendios.main` (o `python -m fogo.main` já
 chama este passo no final).
@@ -51,7 +53,7 @@ import math
 import unicodedata
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import geopandas as gpd
 import numpy as np
@@ -84,6 +86,9 @@ MARGEM_PASSAGEM_MIN = 15     # a passagem que fez a última detecção não cont
 
 CHAVE_FOCOS = "fogo/focos_48h.geojson"
 SAIDA = "incendios/incendios.geojson"
+CHAVE_HISTORICO = "fogo/historico_7d.json"
+SAIDA_PROTEGIDAS = "incendios/terras_protegidas.json"
+JANELAS_PROTEGIDAS = {"48h": 48, "3d": 72, "7d": 168}
 
 
 # ---------- funções puras ----------
@@ -536,6 +541,59 @@ def calcular(focos_gj: dict, agora: datetime, camadas: dict | None = None) -> tu
     return inc, por_imovel
 
 
+def _areas_protegidas(ti=None, uc=None, fp=None) -> dict:
+    """As áreas onde o PL 4450/2021 proibiria o CAR e que o mapa tem: terra indígena,
+    UC de domínio público e floresta pública não destinada."""
+    areas = {}
+    if ti is not None and not ti.empty:
+        areas["ti"] = ti
+    if uc is not None and not uc.empty:
+        areas["uc"] = uc[uc["regime"] == "Proíbe imóvel privado"] if "regime" in uc else uc
+    if fp is not None and not fp.empty and "destinacao" in fp:
+        areas["fp"] = fp[fp["destinacao"] == "Não destinada"]
+    return {k: v for k, v in areas.items() if not v.empty}
+
+
+def contar_terras_protegidas(historico: dict, agora: datetime, ti=None, uc=None, fp=None) -> dict:
+    """Incêndios com algum foco em terra protegida nas últimas 48 h, 3 dias e 7 dias.
+
+    Os focos da semana são agrupados uma vez (as mesmas regras dos incêndios). Um incêndio
+    conta numa janela se teve algum foco dentro da área nesse período; no total, um
+    incêndio que pegou mais de uma área conta uma vez. "completo" diz se o histórico já
+    cobre a janela inteira (nos primeiros dias depois de ligar, a de 7 dias não cobre)."""
+    agora_ms = int(agora.timestamp() * 1000)
+    focos = {"features": [{"geometry": {"type": "Point", "coordinates": [r[0], r[1]]},
+                           "properties": {"t": r[2], "satelite": r[3]}}
+                          for r in historico.get("focos", []) if agora_ms - r[2] <= 168 * HORA]}
+    df = focos_para_tabela(focos)
+    try:
+        desde = datetime.strptime(historico.get("desde", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        desde = agora
+    horas_cobertas = (agora - desde).total_seconds() / 3600
+    vazio = {"total": 0, "ti": 0, "uc": 0, "fp": 0}
+    saida = {"atualizado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"), "historico_desde": historico.get("desde"),
+             "janelas": {k: {**vazio, "completo": horas_cobertas >= h - 1} for k, h in JANELAS_PROTEGIDAS.items()}}
+    areas = _areas_protegidas(ti, uc, fp)
+    if df.empty or not areas:
+        return saida
+    df["incendio"] = agrupar(df)
+    pts = gpd.GeoDataFrame(df[["t", "incendio"]], geometry=gpd.points_from_xy(df["lon"], df["lat"]), crs="EPSG:4326")
+    dentro = {}
+    for k, camada in areas.items():
+        pares = gpd.sjoin(pts, camada[["geometry"]].to_crs(pts.crs), predicate="within", how="inner")
+        dentro[k] = pares[~pares.index.duplicated()][["t", "incendio"]]
+    for nome, horas in JANELAS_PROTEGIDAS.items():
+        limite = agora_ms - horas * HORA
+        todos = set()
+        for k, d in dentro.items():
+            ids = set(d.loc[d["t"] >= limite, "incendio"].tolist())
+            saida["janelas"][nome][k] = len(ids)
+            todos |= ids
+        saida["janelas"][nome]["total"] = len(todos)
+    return saida
+
+
 def executar(arm=None, agora: datetime | None = None) -> dict:
     import json
 
@@ -576,6 +634,18 @@ def executar(arm=None, agora: datetime | None = None) -> dict:
         "camadas_de_contexto": [k for k, v in camadas.items() if v is not None],
         "falhas": falhas,
     }
+    hist = arm.ler_json(CHAVE_HISTORICO)
+    if hist is None:  # antes do primeiro histórico: só as 48 h que já existem
+        hist = {"desde": (agora - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": [
+            [f["geometry"]["coordinates"][0], f["geometry"]["coordinates"][1], f["properties"]["t"], f["properties"].get("satelite", "")]
+            for f in focos.get("features", []) if f.get("geometry") and f.get("properties", {}).get("t")]}
+    try:
+        prot = contar_terras_protegidas(hist, agora, camadas.get("ti"), camadas.get("uc"), camadas.get("fp"))
+        arm.gravar_json(SAIDA_PROTEGIDAS, prot, cache_segundos=300)
+        status["terras_protegidas"] = {k: v["total"] for k, v in prot["janelas"].items()}
+    except Exception as e:
+        log.warning("contagem em terras protegidas: %s", e)
+        falhas["terras_protegidas"] = str(e)[:300]
     arm.gravar_json("incendios/status.json", status, cache_segundos=60)
     log.info("Incêndios: %s", status)
     return status

@@ -35,6 +35,15 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .head .status{display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;color:var(--hmut)}
 .head .status i{flex:none;margin-top:5px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
 .dados-n{font-size:12.5px;color:var(--muted)}
+.tab-p{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;background:var(--chip);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tab-p th{font-weight:600;color:var(--muted);font-size:11.5px;padding:7px 6px 5px;text-align:right}
+.tab-p th:first-child,.tab-p td:first-child{text-align:left;padding-left:10px}
+.tab-p td{padding:5px 6px;text-align:right;border-top:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.tab-p td:last-child,.tab-p th:last-child{padding-right:10px}
+.tab-p tr.tot td{color:var(--ink);font-weight:700;font-size:14px}
+.tab-p tr.tot td:not(:first-child){color:#f87171}
+.tab-p .col{font-size:11px;font-weight:400;color:var(--muted);font-style:italic}
+.nota-p{font-size:11px;color:var(--muted);margin:6px 2px 0}
 .grupo-n+.grupo-n{margin-top:12px}
 .grupo-n h3{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .chips-n{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--muted)}
@@ -607,7 +616,15 @@ setTimeout(()=>{if(!REAL.size){$('#aviso').hidden=false;$('#real-status').textCo
 function atualizarAviso(){$('#aviso').hidden=REAL.size>0;if(REAL.has('inc')||REAL.has('fogo'))fimInicial();
  {const chip=k=>`<span><b>${(CONT[k]??D[k].length).toLocaleString('pt-BR')}</b>${NOMES[k]}</span>`,
   grupo=(t,ks)=>{const c=ks.filter(k=>REAL.has(k));return c.length?`<div class="grupo-n"><h3>${t}</h3><div class="chips-n">${c.map(chip).join('')}</div></div>`:''};
-  $('#real-status').innerHTML=(grupo('Fogo · últimas 48 h',['inc','fogo'])+grupo('Terras e cadastros',['ti','uc','fp','emb','car']))||'Carregando…'}}
+  $('#real-status').innerHTML=(grupo('Fogo · últimas 48 h',['inc','fogo'])+tabelaProtegidas()+grupo('Terras e cadastros',['ti','uc','fp','emb','car']))||'Carregando…'}}
+// incêndios em terra indígena, UC de domínio público e floresta pública não destinada (48 h, 3 e 7 dias)
+var PROT=null;
+function tabelaProtegidas(){if(!PROT||!PROT.janelas)return'';const J=PROT.janelas,ks=['48h','3d','7d'];
+ const n=(k,c)=>{const j=J[k]||{};return j.completo?(+j[c]||0).toLocaleString('pt-BR'):'<span class="col">coletando</span>'};
+ const linha=(rot,c,cls='')=>`<tr${cls?` class="${cls}"`:''}><td>${rot}</td>${ks.map(k=>`<td>${n(k,c)}</td>`).join('')}</tr>`;
+ return `<div class="grupo-n"><h3>Incêndios em terras públicas protegidas</h3><table class="tab-p"><thead><tr><th></th><th>48 h</th><th>3 dias</th><th>7 dias</th></tr></thead><tbody>`+
+  linha('Total','total','tot')+linha('Terra indígena','ti')+linha('UC de domínio público','uc')+linha('Floresta pública não destinada','fp')+
+  `</tbody></table><p class="nota-p">Um incêndio que pega mais de uma área conta uma vez no total.</p></div>`}
 function contarFp(c){FPT.forEach(t=>{const el=document.querySelector(`[data-fpn="${t.v}"]`);if(el)el.textContent=c[t.v]?c[t.v].toLocaleString('pt-BR'):'0'})}
 function usarCamadaReal(id,gj,st){
  if(!gj||!Array.isArray(gj.features)){toast('Arquivo inválido');return}
@@ -643,6 +660,7 @@ if(location.protocol.startsWith('http')){
  const bi=DADOS+'incendios/';
  Promise.all([fetch(bi+'incendios.geojson').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bi+'por_imovel.json').then(r=>r.ok?r.json():null).catch(()=>null)])
   .then(([gj,pi])=>{if(pi)PORIM=pi;if(gj)usarIncendios(gj)});
+ fetch(bi+'terras_protegidas.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.janelas){PROT=j;atualizarAviso()}}).catch(()=>{});
  const bt=DADOS+'territorios/',ARQ={ti:'ti',uc:'uc',fp:'florestas_publicas',emb:'embargos',car:'car'};
  const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',proto.tile);
  const abs=u=>new URL(u,location.href).href;
