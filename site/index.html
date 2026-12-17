@@ -409,15 +409,19 @@ map.on('mousemove',e=>{const ids=idsAtivos();map.getCanvas().style.cursor=map.qu
 // IDX: [nome ou código, [oeste,sul,leste,norte], ponto para clicar ou null]
 let IDX=[];
 const caixaGeo=g=>{const xs=[],ys=[];JSON.stringify(g.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g,(_,x,y)=>{xs.push(+x);ys.push(+y)});return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
-let IDXI=null,BASE_DADOS='';
+let IDXI=null,BASE_DADOS='',MUNIDX=[];
 function reindex(I){if(I)IDXI=I;I=IDXI;
  if(I){IDXC=[];IDX=['ti','uc','fp'].flatMap(k=>(I[k]||[]).map(r=>[r[0],r.slice(1,5),null,k]))}
  else{IDXC=D.car.map(f=>{const p=f.properties,c=cen(f.geometry);return[p.codigo,c[0],c[1],+p.risco||0,p.sobreposicao&&p.sobreposicao!=='Nenhuma'?1:0,+p.focos_48h||0,...caixaGeo(f.geometry)]});
   IDX=[...IDXC.map(r=>[r[0],r.slice(6,10),[r[1],r[2]],'car']),...['ti','uc','fp'].flatMap(k=>D[k].map(f=>[f.properties.nome,caixaGeo(f.geometry),null,k]))]}
- IDX=IDX.filter(([k])=>k).map(r=>(r.n=semAcento(r[0]),r))}
+ IDX=[...IDX,...MUNIDX].filter(([k])=>k).map(r=>(r.n=semAcento(r[0]),r))}
 const semAcento=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 // lista de nomes (TI, UC, florestas públicas): só é baixada quando a pessoa usa a busca
-let nomesP=null;function carregarNomes(){if(!nomesP&&BASE_DADOS)nomesP=fetch(BASE_DADOS+'indice.json').then(r=>r.ok?r.json():null).then(I=>{if(I)reindex(I)}).catch(()=>{nomesP=null});return nomesP||Promise.resolve()}
+// os municípios vêm dos rótulos do IBGE (um ponto dentro de cada cidade)
+const json=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+let nomesP=null;function carregarNomes(){if(!nomesP&&BASE_DADOS)nomesP=Promise.all([json(BASE_DADOS+'indice.json'),json(BASE_DADOS+'municipios_rotulos.geojson')]).then(([I,M])=>{
+ if(M&&M.features)MUNIDX=M.features.map(f=>{const[x,y]=f.geometry.coordinates;return[f.properties.nome,[x-.15,y-.15,x+.15,y+.15],[x,y],'mun',String(f.properties.uf||'').toUpperCase()]});
+ if(I||MUNIDX.length)reindex(I);if(!I&&!M)nomesP=null});return nomesP||Promise.resolve()}
 // CAR: o código traz estado e município (PA-1507300-...). A lista de cada município só é
 // baixada quando alguém busca um código dele (estados antigos: a lista do estado inteiro).
 let ESTCAR={};const BUSCA={};
@@ -427,7 +431,7 @@ function listaCar(uf,mun){const e=ESTCAR[uf]||{},chave=e.busca?uf+'/'+mun:uf;
  if(!BUSCA[chave])BUSCA[chave]=fetch(BASE_DADOS+'car/'+(e.busca?'busca/'+chave+'.json':uf+'_indice.json')).then(r=>r.ok?r.json():[]).catch(()=>[]);
  return BUSCA[chave].then(l=>e.busca?l:l.filter(r=>String(r[0]).split('-')[1]===mun))}
 // sugestões da busca: no máximo 15, as que começam com o texto primeiro, com o tipo e o estado
-const TIPO_NOME={ti:'Terra indígena',uc:'Unidade de conservação',fp:'Floresta pública',car:'Imóvel do CAR'};
+const TIPO_NOME={ti:'Terra indígena',uc:'Unidade de conservação',fp:'Floresta pública',car:'Imóvel do CAR',mun:'Município'};
 function noAnel(p,a){let d=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const[xi,yi]=a[i],[xj,yj]=a[j];if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi)d=!d}return d}
 function ufDoPonto(p){if(!ESTADOS)return'';for(const f of ESTADOS.features){const g=f.geometry,ps=g.type==='Polygon'?[g.coordinates]:g.coordinates;
  if(ps.some(pol=>noAnel(p,pol[0])&&!pol.slice(1).some(b=>noAnel(p,b))))return String(f.properties.uf||'').toUpperCase()}return''}
@@ -436,7 +440,7 @@ const sugEl=$('#sug'),qEl=$('#q');
 function fecharSug(){sugEl.hidden=true;qEl.setAttribute('aria-expanded','false');SUGI=-1}
 function marcar(t,q){const i=semAcento(t).indexOf(q);return i<0?esc(t):esc(t.slice(0,i))+'<b>'+esc(t.slice(i,i+q.length))+'</b>'+esc(t.slice(i+q.length))}
 function mostrarSug(itens,q,vazio){SUG=itens;SUGI=-1;
- sugEl.innerHTML=itens.length?itens.map((it,i)=>{const c=it[1],uf=it[3]==='car'?String(it[0]).slice(0,2):ufDoPonto(it[2]||[(c[0]+c[2])/2,(c[1]+c[3])/2]);
+ sugEl.innerHTML=itens.length?itens.map((it,i)=>{const c=it[1],uf=it[3]==='car'?String(it[0]).slice(0,2):it[4]||ufDoPonto(it[2]||[(c[0]+c[2])/2,(c[1]+c[3])/2]);
   return `<button type="button" role="option" data-i="${i}">${marcar(String(it[0]),q)}<small>${TIPO_NOME[it[3]]||''}${uf?' · '+uf:''}</small></button>`}).join(''):`<div class="vazio">${vazio}</div>`;
  sugEl.hidden=false;qEl.setAttribute('aria-expanded','true')}
 async function sugerir(){const v=qEl.value.trim(),q=semAcento(v);ESCOLHA=null;
@@ -448,7 +452,7 @@ async function sugerir(){const v=qEl.value.trim(),q=semAcento(v);ESCOLHA=null;
  if(q.length<2){fecharSug();return}
  await carregarNomes();if(qEl.value.trim()!==v)return;
  const pont=r=>r.n===q?0:r.n.startsWith(q)?1:(' '+r.n).includes(' '+q)?2:3;
- const it=IDX.filter(r=>r.n&&r.n.includes(q)).map(r=>[pont(r),r]).sort((a,b)=>a[0]-b[0]||a[1].n.length-b[1].n.length).slice(0,15).map(x=>x[1]);
+ const it=IDX.filter(r=>r.n&&r.n.includes(q)).map(r=>[pont(r),r]).sort((a,b)=>a[0]-b[0]||(b[1][3]==='mun')-(a[1][3]==='mun')||a[1].n.length-b[1].n.length).slice(0,15).map(x=>x[1]);
  mostrarSug(it,q,/^[a-z]{2}-?$/i.test(v)?'Digite o código completo do CAR (ex.: PA-1507300-...)':'Nada encontrado')}
 function escolher(i){const it=SUG[i];if(!it)return;ESCOLHA=it;qEl.value=it[0];fecharSug();$('#sf').requestSubmit()}
 let tq;qEl.addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(sugerir,150)});
@@ -470,9 +474,17 @@ $('#sf').addEventListener('submit',async e=>{e.preventDefault();const q=$('#q').
   if(r){hit=[r[0],r.slice(6,10),[r[1],r[2]]];if(!CARUF[c.uf]&&alternarCarUF){$('#caruf-'+c.uf)&&($('#caruf-'+c.uf).checked=true);await alternarCarUF(c.uf,true,{voar:false})}}}
  if(!hit){await carregarNomes();const Q=semAcento(q);hit=IDX.find(r=>r.n===Q)||IDX.find(r=>r.n&&r.n.includes(Q))}
  if(!hit){toast(c?'Código do CAR não encontrado neste município':'Nada encontrado');return}
+ if(hit[3]==='mun'){mk&&mk.remove();$('#card').classList.remove('open','grande');map.flyTo({center:hit[2],zoom:10});toast('Município: '+hit[0]+(hit[4]?' ('+hit[4]+')':''));return}
  const[o,s_,l,n]=hit[1];map.fitBounds([[o,s_],[l,n]],{padding:60,maxZoom:hit[2]?14:12});
  // espera os blocos do mapa carregarem para abrir a ficha do ponto
- map.once('idle',()=>{const c=hit[2]||[(o+l)/2,(s_+n)/2],pt=map.project(c);const fs=map.queryRenderedFeatures(pt,{layers:idsAtivos()});mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);card({lat:c[1],lng:c[0]},fs)})});
+ map.once('idle',()=>{const c=hit[2]||pontoDentro(hit)||[(o+l)/2,(s_+n)/2],pt=map.project(c);const fs=map.queryRenderedFeatures(pt,{layers:idsAtivos()});mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(c).addTo(map);card({lat:c[1],lng:c[0]},fs)})});
+// TI, UC e floresta pública: o centro da caixa pode cair fora da área (formas recortadas),
+// então procura na tela um ponto que esteja de fato dentro dela, o mais perto do centro
+function pontoDentro(hit){const l=LY.find(x=>x.id===hit[3]);if(!l)return null;const ids=idsDe(l).filter(x=>map.getLayer(x));if(!ids.length)return null;
+ const[o,s_,e,n]=hit[1],a=map.project([o,n]),b=map.project([e,s_]),N=24,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,pts=[];
+ for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)pts.push([a.x+(b.x-a.x)*i/N,a.y+(b.y-a.y)*j/N]);
+ pts.sort((p,q)=>Math.hypot(p[0]-cx,p[1]-cy)-Math.hypot(q[0]-cx,q[1]-cy));
+ for(const p of pts){if(map.queryRenderedFeatures(p,{layers:ids}).some(f=>String(f.properties.nome)===String(hit[0]))){const ll=map.unproject(p);return[ll.lng,ll.lat]}}return null}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 
 // ---------- focos reais (saída do pipeline pipelines/fogo) ----------
