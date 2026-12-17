@@ -243,6 +243,9 @@ osm:{nome:'Mapa de ruas',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',at
 const style={version:8,glyphs:'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#20352a'}}]};
 Object.entries(BASES).forEach(([k,b])=>{style.sources[k]={type:'raster',tiles:[b.url],tileSize:256,attribution:b.attr,maxzoom:k==='s2'?15:19};style.layers.push({id:'base-'+k,type:'raster',source:k,layout:{visibility:k==='s2'?'visible':'none'}})});
 const map=new maplibregl.Map({container:'map',style,...(start||{bounds:AMZ,fitBoundsOptions:{padding:20}}),attributionControl:{compact:true},hash:false});
+// créditos do mapa (ⓘ): começam fechados; abrem só quando a pessoa clica no i
+function fecharCreditos(){document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact').forEach(e=>{e.classList.remove('maplibregl-compact-show');e.removeAttribute('open')})}
+map.once('load',()=>{fecharCreditos();setTimeout(fecharCreditos,300)});map.once('idle',fecharCreditos);
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
 map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 
