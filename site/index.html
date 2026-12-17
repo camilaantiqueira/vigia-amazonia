@@ -34,6 +34,9 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .head{background:linear-gradient(160deg,var(--h1),var(--h2));color:var(--hink);padding:18px 18px 16px;border-top:4px solid var(--hl)}
 .head .status{display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;color:var(--hmut)}
 .head .status i{flex:none;margin-top:5px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dados-n{font-size:12.5px;color:var(--muted)}
+.grupo-n+.grupo-n{margin-top:12px}
+.grupo-n h3{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .chips-n{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--muted)}
 .chips-n span{padding:4px 9px;border-radius:99px;background:var(--chip);border:1px solid var(--line);white-space:nowrap}
 .chips-n b{font-size:13px;color:var(--ink);margin-right:4px}
@@ -114,6 +117,11 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .note{padding:0 14px 14px;font-size:13px;color:var(--muted)}
 .aviso{margin:8px 0 0;padding:8px 10px;border-radius:6px;background:rgba(242,193,78,.12);border-left:3px solid #f2c14e;font-size:13px;line-height:1.45}
 .aviso b{display:block;margin-bottom:2px}
+.carregando{position:absolute;left:50%;top:62px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 14px 7px 11px;border-radius:99px;background:#16191bee;border:1px solid var(--line);color:#e8ecee;font-size:13px;box-shadow:0 2px 10px #0006;z-index:5;pointer-events:none;white-space:nowrap}
+.carregando[hidden]{display:none}
+.carregando i{width:14px;height:14px;border-radius:50%;border:2px solid #5fd3a44d;border-top-color:#5fd3a4;animation:gira .8s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.carregando i{animation-duration:2.4s}}
 .toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:8px 14px;border-radius:6px;font-size:14px;display:none}
 @media (max-width:760px){
 .app{grid-template-columns:1fr;grid-template-rows:56vh minmax(0,1fr)}
@@ -142,7 +150,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <div class="sample" id="aviso" hidden>Nenhum dado carregado ainda. Rode os pipelines e abra o mapa pelo servidor local.</div>
 <div class="sec">
 <h2>Dados no mapa</h2>
-<div id="real-status" class="chips-n">Carregando…</div>
+<div id="real-status" class="dados-n">Carregando…</div>
 </div>
 <div class="sec">
 <h2>Buscar</h2>
@@ -164,6 +172,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 <div class="base" id="base"></div>
 <div class="card" id="card" aria-live="polite"></div>
 <div class="toast" id="toast"></div>
+<div class="carregando" id="carregando" role="status" aria-live="polite"><i></i><span>Carregando dados…</span></div>
 </div>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -485,6 +494,11 @@ function pontoDentro(hit){const l=LY.find(x=>x.id===hit[3]);if(!l)return null;co
  for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)pts.push([a.x+(b.x-a.x)*i/N,a.y+(b.y-a.y)*j/N]);
  pts.sort((p,q)=>Math.hypot(p[0]-cx,p[1]-cy)-Math.hypot(q[0]-cx,q[1]-cy));
  for(const p of pts){if(map.queryRenderedFeatures(p,{layers:ids}).some(f=>String(f.properties.nome)===String(hit[0]))){const ll=map.unproject(p);return[ll.lng,ll.lat]}}return null}
+// aviso discreto de carregamento sobre o mapa
+let CARR=1,INICIAL=true;function carregando(m){CARR++;const e=$('#carregando');e.querySelector('span').textContent=m||'Carregando dados…';e.hidden=false}
+function fimCarregando(){CARR=Math.max(0,CARR-1);if(!CARR)$('#carregando').hidden=true}
+function fimInicial(){if(INICIAL){INICIAL=false;fimCarregando()}}
+setTimeout(fimInicial,15000);
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 
 // ---------- focos reais (saída do pipeline pipelines/fogo) ----------
@@ -587,8 +601,10 @@ const REAL=new Set(),NOMES={inc:'incêndios',fogo:'focos de calor',ti:'terras in
 // números de cada camada carregada, em quadradinhos; o aviso só aparece se nada carregar
 const ORDEM_N=['inc','fogo','ti','uc','fp','emb','car'];
 setTimeout(()=>{if(!REAL.size){$('#aviso').hidden=false;$('#real-status').textContent='Nenhum dado carregado.'}},10000);
-function atualizarAviso(){$('#aviso').hidden=REAL.size>0;
- $('#real-status').innerHTML=ORDEM_N.filter(k=>REAL.has(k)).map(k=>`<span><b>${(CONT[k]??D[k].length).toLocaleString('pt-BR')}</b>${NOMES[k]}</span>`).join('')||'Carregando…'}
+function atualizarAviso(){$('#aviso').hidden=REAL.size>0;if(REAL.has('inc')||REAL.has('fogo'))fimInicial();
+ {const chip=k=>`<span><b>${(CONT[k]??D[k].length).toLocaleString('pt-BR')}</b>${NOMES[k]}</span>`,
+  grupo=(t,ks)=>{const c=ks.filter(k=>REAL.has(k));return c.length?`<div class="grupo-n"><h3>${t}</h3><div class="chips-n">${c.map(chip).join('')}</div></div>`:''};
+  $('#real-status').innerHTML=(grupo('Fogo · últimas 48 h',['inc','fogo'])+grupo('Terras e cadastros',['ti','uc','fp','emb','car']))||'Carregando…'}}
 function contarFp(c){FPT.forEach(t=>{const el=document.querySelector(`[data-fpn="${t.v}"]`);if(el)el.textContent=c[t.v]?c[t.v].toLocaleString('pt-BR'):'0'})}
 function usarCamadaReal(id,gj,st){
  if(!gj||!Array.isArray(gj.features)){toast('Arquivo inválido');return}
@@ -616,8 +632,8 @@ const R2_PUBLICO='https://dados.vigia-amazonia.org/';
 const DADOS=(()=>{const q=new URLSearchParams(location.search).get('dados'),local='/pipelines/saida/';
  if(q==='r2')return R2_PUBLICO;if(q==='local')return local;
  return ['localhost','127.0.0.1'].includes(location.hostname)?local:R2_PUBLICO})();
+const LOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 if(location.protocol.startsWith('http')){
- if(DADOS===R2_PUBLICO)setTimeout(()=>toast('Lendo os dados do R2 (Cloudflare)'),800);
  const base=DADOS+'fogo/';
  Promise.all([fetch(base+'focos_48h.geojson').then(r=>r.ok?r.json():null),fetch(base+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
   .then(([gj,st])=>{if(gj)usarFocosReais(gj,st)}).catch(()=>{});
@@ -642,20 +658,20 @@ if(location.protocol.startsWith('http')){
    $('#car-ufs').innerHTML=`<details class="menu" id="car-menu"><summary><span id="car-resumo">Escolher estados</span></summary>`+ufs.map(u=>`<label class="opc" for="caruf-${u}"><input type="checkbox" id="caruf-${u}" data-caruf="${u}"><span>${esc(UFNOME[u]||u)}</span><small>${est[u].imoveis.toLocaleString('pt-BR')}</small></label>`).join('')+`</details>`;
    alternarCarUF=async(uf,ligar,{voar=true}={})=>{const fonte='car__'+uf;
     if(!ligar){if(UFSEL===uf)selecionarUF(null,{voar:false});setTimeout(atualizarCarSel);[fonte,fonte+'-o','carr__'+uf].forEach(x=>map.getLayer(x)&&map.removeLayer(x));[fonte,'carr__'+uf].forEach(x=>map.getSource(x)&&map.removeSource(x));delete CARUF[uf];filtroCob();reindex();return}
-    const url=bt+'car/'+uf+'.pmtiles',ok=await temPmtiles(url);
-    if(ok!=='ok'){toast(ok==='sem-range'?'Para o CAR, rode o servidor: python site/servir.py':'CAR de '+uf+' não encontrado');$('#caruf-'+uf).checked=false;return}
+    carregando('Carregando CAR de '+(UFNOME[uf]||uf)+'…');const url=bt+'car/'+uf+'.pmtiles',ok=await temPmtiles(url);
+    if(ok!=='ok'){fimCarregando();toast(ok==='sem-range'&&LOCAL?'Para o CAR, rode o servidor: python site/servir.py':'Não foi possível carregar o CAR de '+(UFNOME[uf]||uf)+' agora. Tente de novo.');$('#caruf-'+uf).checked=false;return}
     CARUF[uf]={idx:[]};atualizarCarSel();
     if(!map.getSource(fonte)){map.addSource(fonte,{type:'vector',url:'pmtiles://'+abs(url)});adicionar(LY.find(l=>l.id==='car'),fonte,'car',fonte);manchaCar(uf,bt);ordenar()}
     if(!st.get('car')){st.set('car',true);$('#ly-car').checked=true;idsDe(LY.find(l=>l.id==='car')).forEach(x=>map.getLayer(x)&&map.setLayoutProperty(x,'visibility','visible'))}
     selecionarUF(uf,{voar:false});
     if(voar){const c=est[uf].caixa;map.fitBounds([[c[0],c[1]],[c[2],c[3]]],{padding:30,maxZoom:9})}
-    toast('CAR de '+(UFNOME[uf]||uf)+' carregado'+(map.getZoom()<ZOOM_CAR?'. De longe aparece a mancha de risco; aproxime o mapa para ver cada imóvel':''))};
+    map.once('idle',fimCarregando);toast('CAR de '+(UFNOME[uf]||uf)+' carregado'+(map.getZoom()<ZOOM_CAR?'. De longe aparece a mancha de risco; aproxime o mapa para ver cada imóvel':''))};
   }
   for(const id of ['ti','uc','fp','emb']){
    const t=await temPmtiles(bt+ARQ[id]+'.pmtiles');
    if(t==='ok'){usarPmtiles(id,abs(bt+ARQ[id]+'.pmtiles'));const n=status&&status.feicoes&&status.feicoes[id];
     if(n!=null){CONT[id]=n;$('#n-'+id).textContent=n.toLocaleString('pt-BR')}REAL.add(id);continue}
-   if(t==='sem-range'&&!avisouRange){avisouRange=true;toast('Para o mapa ficar leve, rode: python site/servir.py')}
+   if(t==='sem-range'&&!avisouRange){avisouRange=true;LOCAL?toast('Para o mapa ficar leve, rode: python site/servir.py'):console.warn('sem Range:',ARQ[id])}
    fetch(bt+ARQ[id]+'.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(gj)usarCamadaReal(id,gj)}).catch(()=>{})}
   atualizarAviso()})}
 }
