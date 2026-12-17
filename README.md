@@ -2,7 +2,7 @@
 
 Mapa público e aberto que reúne, num só lugar, focos de calor, incêndios, imóveis do CAR, terras indígenas, unidades de conservação, florestas públicas e embargos do Ibama no **Norte e no Nordeste** do Brasil.
 
-**Site:** https://vigia-amazonia.vigiaamazonia.workers.dev
+**Site:** https://vigia-amazonia.org
 
 > Projeto em construção. Todas as camadas usam dados públicos oficiais. O CAR ainda está sendo carregado estado por estado.
 

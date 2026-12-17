@@ -600,7 +600,7 @@ function lerArquivo(file){if(!file)return;const r=new FileReader();r.onload=()=>
 // servido por http (python -m http.server na raiz do repositório): carrega sozinho a saída local do pipeline
 // de onde vêm os dados: ?dados=r2 força o bucket do R2, ?dados=local força a pasta do pipeline.
 // Sem nada: no próprio computador (localhost) usa a pasta local; publicado, usa o R2.
-const R2_PUBLICO='https://pub-a6adc772a1034712aadb652cebd23ab8.r2.dev/';
+const R2_PUBLICO='https://dados.vigia-amazonia.org/';
 const DADOS=(()=>{const q=new URLSearchParams(location.search).get('dados'),local='../../pipelines/saida/';
  if(q==='r2')return R2_PUBLICO;if(q==='local')return local;
  return ['localhost','127.0.0.1'].includes(location.hostname)?local:R2_PUBLICO})();

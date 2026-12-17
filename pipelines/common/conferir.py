@@ -20,7 +20,7 @@ import io
 import json
 from datetime import date, datetime, timedelta, timezone
 
-R2_PUBLICO = "https://pub-a6adc772a1034712aadb652cebd23ab8.r2.dev/"
+R2_PUBLICO = "https://dados.vigia-amazonia.org/"
 GEO = ("GOES", "MSG", "METEOSAT")
 
 
