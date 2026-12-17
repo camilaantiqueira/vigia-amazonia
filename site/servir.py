@@ -5,7 +5,7 @@ e o PMTiles depende disso para baixar só os blocos da área visível. Este serv
 é o mesmo, com suporte a Range. Só para uso local: na nuvem, quem serve é o R2.
 
 Rodar na raiz do repositório:  python site/servir.py
-e abrir  http://localhost:8000/site/prototipo/
+e abrir  http://localhost:8000/site/
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ class ComRange(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     porta = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
     servidor = ThreadingHTTPServer(("127.0.0.1", porta), partial(ComRange, directory=str(RAIZ)))
-    print(f"Mapa em http://localhost:{porta}/site/prototipo/  (Ctrl+C para parar)")
+    print(f"Mapa em http://localhost:{porta}/site/  (Ctrl+C para parar)")
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
