@@ -35,6 +35,10 @@ python -m common.conferir --ufs MA,PI,CE   # focos de ontem por estado, para com
 - O site não publica dados pessoais (nome, CPF ou CNPJ). Sobre os embargos do Ibama, só são usados a área, a data e o número do termo.
 - Cada camada mostra a fonte, e o rodapé do mapa tem os links para os dados originais.
 
+## Contato
+
+Sugestões, correções ou dados errados no mapa: **contato@vigia-amazonia.org**
+
 ## Licença
 
 Código sob a licença MIT (veja `LICENSE`). Os dados pertencem às suas fontes (INPE, Funai, MMA/CNUC, SFB/CNFP, Ibama, SICAR, IBGE, EOX/Copernicus e outras) e seguem as licenças delas.
