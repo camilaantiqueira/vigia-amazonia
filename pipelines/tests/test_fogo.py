@@ -63,3 +63,32 @@ def test_historico_guarda_7_dias_sem_repetir():
     h2["focos"].append(cinco)
     h3 = atualizar_historico(h2, [f_novo], agora)
     assert len(h3["focos"]) == 2
+
+
+def test_completa_a_semana_com_os_arquivos_diarios():
+    from fogo.main import atualizar_historico, completar_historico, para_feature
+    agora = AGORA
+    f = para_feature({"lat": -6.6, "lon": -52.0, "satelite": "NPP-375", "data": agora - timedelta(hours=1)})
+    h = atualizar_historico(None, [f], agora)  # primeira vez: só 48 h
+    pedidos = []
+    def baixar(url):
+        pedidos.append(url)
+        dia = (agora - timedelta(days=4)).strftime("%Y%m%d")
+        if dia in url:  # o arquivo diário tem outras colunas
+            return ("id,lat,lon,data_hora_gmt,satelite,municipio\n"
+                    f"1,-5.0,-55.0,{(agora - timedelta(days=4)).strftime('%Y-%m-%d %H:%M:%S')},NOAA-20,X\n"
+                    f"2,-5.0,-55.0,{(agora - timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')},NOAA-20,X\n")
+        return "id,lat,lon,data_hora_gmt,satelite\n"
+    h2 = completar_historico(h, agora, baixar)
+    assert len(pedidos) == 6  # do dia de 7 dias atrás até o dia de "desde"
+    assert len(h2["focos"]) == 2  # o de 4 dias entrou; o de 1 h já estava nas 48 h e fica fora do preenchimento
+    assert h2["desde"] == (agora - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert completar_historico(h2, agora, baixar) is h2 and len(pedidos) == 6  # não baixa de novo
+
+
+def test_completar_historico_nao_marca_completo_se_um_dia_falhar():
+    from fogo.main import atualizar_historico, completar_historico
+    h = atualizar_historico(None, [], AGORA)
+    def baixar(url):
+        raise OSError("fora do ar")
+    assert completar_historico(h, AGORA, baixar)["desde"] == h["desde"]

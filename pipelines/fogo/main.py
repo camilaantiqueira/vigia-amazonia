@@ -29,6 +29,8 @@ from common.config import ler_config
 from common.limites import descricao_recorte, no_recorte
 
 URL_BASE = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/"
+# um arquivo por dia, publicado na manhã seguinte: usado uma vez, para preencher a semana
+URL_DIARIO = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_{:%Y%m%d}.csv"
 JANELA = timedelta(hours=48)
 MAX_ARQUIVOS_POR_EXECUCAO = 300  # 48 h = 288 arquivos de 10 min
 CHAVE_GEOJSON = "fogo/focos_48h.geojson"
@@ -66,15 +68,23 @@ def ler_data(texto: str) -> datetime | None:
     return None
 
 
+def _campo(linha: dict, *nomes: str) -> str:
+    for n in nomes:
+        if linha.get(n) not in (None, ""):
+            return linha[n]
+    return ""
+
+
 def ler_csv(texto: str) -> list[dict]:
-    """Converte o CSV do INPE em registros. Linhas inválidas são ignoradas."""
+    """Converte o CSV do INPE em registros (o de 10 minutos e o diário, que tem outros
+    nomes de coluna). Linhas inválidas são ignoradas."""
     registros = []
     for linha in csv.DictReader(io.StringIO(texto)):
         try:
-            lat, lon = float(linha["lat"]), float(linha["lon"])
-        except (KeyError, TypeError, ValueError):
+            lat, lon = float(_campo(linha, "lat", "latitude")), float(_campo(linha, "lon", "longitude"))
+        except (TypeError, ValueError):
             continue
-        data = ler_data(linha.get("data") or "")
+        data = ler_data(_campo(linha, "data", "data_hora_gmt", "datahora", "data_hora"))
         if data is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
             continue
         registros.append({"lat": lat, "lon": lon, "satelite": (linha.get("satelite") or "").strip(), "data": data})
@@ -122,6 +132,37 @@ def atualizar_historico(hist: dict | None, features: list[dict], agora: datetime
             linhas[tuple(r)] = r
     desde = (hist or {}).get("desde") or (agora - JANELA).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"desde": desde, "focos": sorted(linhas.values(), key=lambda r: r[2])}
+
+
+def completar_historico(hist: dict, agora: datetime, baixar) -> dict:
+    """Na primeira semana, o histórico só tem as 48 h que o robô guardava. Preenche o que
+    falta para 7 dias com os arquivos diários do INPE (uma vez só: depois, "desde" fica
+    7 dias para trás e o histórico se mantém sozinho). `baixar(url)` devolve o texto ou
+    lança erro; se um dia falhar, tenta de novo na próxima execução."""
+    inicio = agora - JANELA_HISTORICO
+    try:
+        desde = datetime.strptime(hist.get("desde", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        desde = agora - JANELA
+    if desde <= inicio + timedelta(hours=1):
+        return hist
+    ini_ms, fim_ms = int(inicio.timestamp() * 1000), int(desde.timestamp() * 1000)
+    linhas = {tuple(r): r for r in hist.get("focos", [])}
+    dia = inicio.date()
+    while dia <= desde.date():
+        try:
+            texto = baixar(URL_DIARIO.format(dia))
+        except Exception as e:
+            log.warning("histórico: não consegui o arquivo diário de %s (%s)", dia, e)
+            return hist  # sem buracos: só marca como completo quando todos os dias vierem
+        for reg in ler_csv(texto):
+            t = int(reg["data"].timestamp() * 1000)
+            if ini_ms <= t < fim_ms and no_recorte(reg["lon"], reg["lat"]):
+                r = [round(reg["lon"], 5), round(reg["lat"], 5), t, reg["satelite"]]
+                linhas[tuple(r)] = r
+        dia += timedelta(days=1)
+    log.info("histórico: semana preenchida com os arquivos diários do INPE")
+    return {"desde": inicio.strftime("%Y-%m-%dT%H:%M:%SZ"), "focos": sorted(linhas.values(), key=lambda r: r[2])}
 
 
 # ---------- execução ----------
@@ -172,6 +213,13 @@ def executar(agora: datetime | None = None) -> dict:
 
     try:  # o histórico é um extra: um erro aqui não derruba os focos
         hist = atualizar_historico(arm.ler_json(CHAVE_HISTORICO), features, agora)
+
+        def baixar(url):
+            r = http.get(url, timeout=60)
+            r.raise_for_status()
+            return r.text
+
+        hist = completar_historico(hist, agora, baixar)
         arm.gravar_json(CHAVE_HISTORICO, hist, cache_segundos=0)
     except Exception as e:
         log.warning("histórico de 7 dias: %s", e)
