@@ -9,9 +9,14 @@ Mapa público e aberto que reúne, num só lugar, focos de calor, incêndios, im
 ## O que o mapa mostra
 
 - **Focos de calor** do INPE das últimas 48 h, atualizados a cada 30 minutos.
+- **Terras indígenas, unidades de conservação, florestas públicas, embargos e CAR**: atualizados manualmente por enquanto. A data da última atualização aparece em cada camada do mapa ("atualizado em [data]").
 - **Incêndios**: focos próximos agrupados num mesmo incêndio, com área, duração, situação (ativo, recente ou não detectado) e uma nota de gravidade de 0 a 100.
 - **Onde cada incêndio está**: terra indígena, unidade de conservação, floresta pública, assentamento ambiental do Incra, área embargada pelo Ibama, imóvel do CAR e município.
 - **Incêndios em destaque**: listas de prioridade máxima (graves em terra pública protegida ou área embargada), graves em imóveis privados, graves em terras identificadas, graves em terras sem identificação e incêndios novos.
+
+## Metodologia
+
+Como os dados são processados (agrupamento de focos em incêndios, gravidade, sobreposição do CAR com terras públicas, risco fundiário, simplificação dos desenhos e limitações) está em [docs/METODOLOGIA.md](docs/METODOLOGIA.md), com o arquivo e a função do código de cada etapa.
 
 ## Rodar no seu computador
 

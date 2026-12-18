@@ -238,12 +238,12 @@ const L=[
 {id:'radar',nome:'Alertas automáticos (radar)',cor:'#d1307a',kind:'fill',upd:'a cada poucos dias',on:true,desc:'Não oficiais',breve:true},
 {id:'deter',nome:'Alertas DETER',cor:'#e6c229',kind:'fill',upd:'diária',on:true,desc:'Oficiais, INPE',breve:true},
 {grp:'Terras públicas e protegidas',cor:'#2f9e5b'},
-{id:'ti',nome:'Terras indígenas',cor:'#c08a2e',kind:'fill',upd:'mensal',on:true},
-{id:'uc',nome:'Unidades de conservação',cor:'#2f9e5b',kind:'fill',upd:'mensal',on:true,desc:'Mais claras: APA, ARIE e RPPN, que permitem imóvel privado'},
-{id:'fp',nome:'Florestas públicas',cor:'#1d4ed8',kind:'fill',upd:'mensal',on:true,desc:'Cor e filtro por tipo'},
+{id:'ti',nome:'Terras indígenas',cor:'#c08a2e',kind:'fill',data:true,on:true},
+{id:'uc',nome:'Unidades de conservação',cor:'#2f9e5b',kind:'fill',data:true,on:true,desc:'Mais claras: APA, ARIE e RPPN, que permitem imóvel privado'},
+{id:'fp',nome:'Florestas públicas',cor:'#1d4ed8',kind:'fill',data:true,on:true,desc:'Cor e filtro por tipo'},
 {grp:'Imóveis e fiscalização',cor:'#cbd5e1'},
-{id:'car',nome:'Imóveis no CAR (cor = risco fundiário)',cor:'#ffffff',kind:'car',upd:'semanal',on:true,desc:'De longe: mancha onde há imóveis com risco; aproxime o mapa para ver cada imóvel'},
-{id:'emb',nome:'Áreas embargadas (Ibama)',cor:'#f5f5f5',kind:'emb',upd:'semanal',on:true,desc:'Termos de embargo; sem nome nem CPF/CNPJ'}];
+{id:'car',nome:'Imóveis no CAR (cor = risco fundiário)',cor:'#ffffff',kind:'car',data:true,on:true,desc:'De longe: mancha onde há imóveis com risco; aproxime o mapa para ver cada imóvel'},
+{id:'emb',nome:'Áreas embargadas (Ibama)',cor:'#f5f5f5',kind:'emb',data:true,on:true,desc:'Termos de embargo; sem nome nem CPF/CNPJ'}];
 // tipos do Cadastro Nacional de Florestas Públicas (SFB)
 const FPT=[
 {v:'Não destinada',rot:'Não destinadas (tipo B)',ex:'Do governo, ainda sem uso definido',cor:'#1d4ed8',op:.45,on:true},
@@ -362,7 +362,7 @@ function pontosGrupo(lista,i){const ps=[];for(let j=i+1;j<lista.length&&!lista[j
  const c=l.kind==='car'?'#f2c14e':l.kind==='emb'?'#f5f5f5':l.cor;ps.push(`<i style="background:${c}" title="${l.nome}"></i>`)}return ps.join('')}
 // camadas "em breve" (radar, DETER) ficam fora do menu até existirem
 const LV=L.filter(l=>!l.breve);
-$('#layers').innerHTML=LV.map((l,i)=>l.grp?`${i?'</div></details>':''}<details class="menu grupo" style="--c:${l.cor}"><summary><span class="tit"><span>${l.grp}</span><small class="ativas"></small></span><span class="pontos">${pontosGrupo(LV,i)}</span></summary><div class="conteudo">`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)&&!l.breve?'checked':''} ${l.breve?'disabled':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#cbd5e1,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.breve?'em breve':(l.desc?l.desc+' · ':'')+'atualização '+l.upd}</small></span><span class="n" id="n-${l.id}">${l.breve?'':'0'}</span></label>${l.id==='fp'?subFp():l.id==='car'?legCar:l.id==='inc'?subInc():''}`).join('')+'</div></details>';
+$('#layers').innerHTML=LV.map((l,i)=>l.grp?`${i?'</div></details>':''}<details class="menu grupo" style="--c:${l.cor}"><summary><span class="tit"><span>${l.grp}</span><small class="ativas"></small></span><span class="pontos">${pontosGrupo(LV,i)}</span></summary><div class="conteudo">`:`<label class="lyr" for="ly-${l.id}"><input type="checkbox" id="ly-${l.id}" data-id="${l.id}" ${st.get(l.id)&&!l.breve?'checked':''} ${l.breve?'disabled':''}><span class="sw ${l.kind==='circle'?'dot':''}" style="border-color:${l.kind==='car'?'#e8452c':l.cor};background:${l.kind==='car'?'linear-gradient(90deg,#cbd5e1,#f2c14e,#e8452c)':l.kind==='line'?'transparent':l.cor}"></span><span><b>${l.nome}</b><small>${l.breve?'em breve':(l.desc?l.desc+(l.data?'':' · '):'')+(l.data?`<span class="upd" data-upd="${l.id}"></span>`:'atualização '+l.upd)}</small></span><span class="n" id="n-${l.id}">${l.breve?'':'0'}</span></label>${l.id==='fp'?subFp():l.id==='car'?legCar:l.id==='inc'?subInc():''}`).join('')+'</div></details>';
 const contarAtivas=()=>document.querySelectorAll('#layers details.grupo').forEach(d=>{const cs=[...d.querySelectorAll('input[data-id]:not(:disabled)')],n=cs.filter(c=>c.checked).length;d.querySelector('.ativas').textContent=`${n} de ${cs.length} ligada${cs.length>1?'s':''}`});
 contarAtivas();$('#layers').addEventListener('change',contarAtivas);
 $('#layers').addEventListener('change',e=>{const cu=e.target.dataset.caruf;
@@ -419,7 +419,7 @@ function card(lnglat,feats){const seen=new Set(),items=feats.filter(f=>{const k=
   const max=p.prioridade_maxima===true||p.prioridade_maxima==='true'||(fogo&&fogo[0]>=50&&p.risco>=40);
   const flag=(p.registro&&p.registro.startsWith('Ainda')?' <span class="flag">sem registro oficial</span>':'')+(p.novo===true||p.novo==='true'?' <span class="flag novo">NOVO</span>':'')+(max?' <span class="flag max">PRIORIDADE MÁXIMA</span>':'');
   return `<div class="item" style="border-color:${cor}"><h4>${esc(p.tipo)}${flag}</h4><dl>${Object.entries(p).filter(([k,v])=>!OCULTOS.has(k)&&!k.startsWith('_')&&v!==''&&v!=null&&!(k.startsWith('imoveis_car')&&semCAR(p))).map(([k,v])=>`<div><dt>${esc(k==='area_ha'&&l.id==='inc'?'Área com fogo detectado':LBL[k]||k)}</dt><dd>${esc(valor(k,v,p))}</dd></div>`).join('')}</dl>${l.id==='inc'?avisosIncendio(p)+`<button class="btn ver-inc" data-inc="${esc(p.id)}" style="margin-top:10px;width:100%">Ver este incêndio no mapa</button>`:''}</div>`}).join(''):`<p class="note">Nenhuma camada ligada tem dados neste ponto.</p>`;
- $('#card').innerHTML=`<header><span class="puxa" aria-hidden="true"></span><div><h3>${items.length?items.length+' registro'+(items.length>1?'s':'')+' neste ponto':'Ponto selecionado'}</h3><div class="xy">${lat}, ${lng}</div></div><button class="btn" id="cx" aria-label="Fechar">✕</button></header>${body}<div class="links"><a href="https://browser.dataspace.copernicus.eu/?zoom=13&lat=${lat}&lng=${lng}&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&fromTime=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}T00%3A00%3A00.000Z&toTime=${new Date().toISOString().slice(0,10)}T23%3A59%3A59.999Z" target="_blank" rel="noopener">Ver imagem mais recente no Copernicus Browser ↗</a><button class="btn" id="cp">Copiar link deste ponto</button></div><p class="note">Sobreposição e alertas automáticos são indícios para verificação, não prova de irregularidade.</p>`;
+ $('#card').innerHTML=`<header><span class="puxa" aria-hidden="true"></span><div><h3>${items.length?items.length+' registro'+(items.length>1?'s':'')+' neste ponto':'Ponto selecionado'}</h3><div class="xy">${lat}, ${lng}</div></div><button class="btn" id="cx" aria-label="Fechar">✕</button></header>${body}<div class="links"><a href="https://browser.dataspace.copernicus.eu/?zoom=13&lat=${lat}&lng=${lng}&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&fromTime=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}T00%3A00%3A00.000Z&toTime=${new Date().toISOString().slice(0,10)}T23%3A59%3A59.999Z" target="_blank" rel="noopener">Ver imagem mais recente no Copernicus Browser ↗</a><button class="btn" id="cp">Copiar link deste ponto</button></div><p class="note">Sobreposição e alertas automáticos são indícios para verificação.</p>`;
  $('#card').querySelectorAll('.ver-inc').forEach(b=>b.onclick=()=>verIncendio(b.dataset.inc));
  $('#card').classList.remove('grande');$('#card').classList.add('open');$('#cx').onclick=()=>{$('#card').classList.remove('open','grande');mk&&mk.remove()};
  $('#card').querySelector('header').onclick=e=>{if(!e.target.closest('#cx')&&CEL.matches)$('#card').classList.toggle('grande')};
@@ -526,6 +526,9 @@ let CARR=1,INICIAL=true;function carregando(m){CARR++;const e=$('#carregando');e
 function fimCarregando(){CARR=Math.max(0,CARR-1);if(!CARR)$('#carregando').hidden=true}
 function fimInicial(){if(INICIAL){INICIAL=false;fimCarregando()}}
 setTimeout(fimInicial,15000);
+// terras e CAR são atualizados à mão por enquanto: mostra a data real da última atualização
+function dataBR(iso){const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}
+function mostrarData(ids,iso){const t=dataBR(iso);if(!t)return;ids.forEach(id=>document.querySelectorAll(`[data-upd="${id}"]`).forEach(e=>{e.textContent=' · atualizado em '+t}))}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 
 // ---------- focos reais (saída do pipeline pipelines/fogo) ----------
@@ -698,6 +701,7 @@ if(location.protocol.startsWith('http')){
  const temPmtiles=u=>fetch(u,{headers:{Range:'bytes=0-15'}}).then(r=>r.status===206?'ok':r.ok?'sem-range':'nao').catch(()=>'nao');
  Promise.all([fetch(bt+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
  .then(async([status])=>{BASE_DADOS=bt;let avisouRange=false;if(status&&status.fp_por_destinacao)contarFp(status.fp_por_destinacao);
+  if(status&&status.atualizado_em)mostrarData(['ti','uc','fp','emb'],status.atualizado_em);
   // limites dos estados (IBGE), para o contorno do estado selecionado
   temPmtiles(bt+'municipios.pmtiles').then(t=>{if(t==='ok')(carregado?camadasMunicipios(bt,abs):map.once('load',()=>camadasMunicipios(bt,abs)))});
   fetch(bt+'estados.geojson').then(r=>r.ok?r.json():null).then(gj=>{if(!gj)return;ESTADOS=gj;
@@ -705,7 +709,7 @@ if(location.protocol.startsWith('http')){
   // CAR: lista de estados processados; cada um é carregado só quando a pessoa marca
   const est=await fetch(bt+'car/estados.json').then(r=>r.ok?r.json():null).catch(()=>null);
   if(est&&Object.keys(est).length){const ufs=Object.keys(est).sort();ESTCAR=est;BASE_DADOS=bt;
-   CONT.car=ufs.reduce((a,u)=>a+est[u].imoveis,0);$('#n-car').textContent=CONT.car.toLocaleString('pt-BR');REAL.add('car');
+   CONT.car=ufs.reduce((a,u)=>a+est[u].imoveis,0);{const ds=ufs.map(u=>est[u].atualizado_em).filter(Boolean).sort();if(ds.length)mostrarData(['car'],ds[ds.length-1])}$('#n-car').textContent=CONT.car.toLocaleString('pt-BR');REAL.add('car');
    $('#car-ufs').innerHTML=`<details class="menu" id="car-menu"><summary><span id="car-resumo">Escolher estados</span></summary>`+ufs.map(u=>`<label class="opc" for="caruf-${u}"><input type="checkbox" id="caruf-${u}" data-caruf="${u}"><span>${esc(UFNOME[u]||u)}</span><small>${est[u].imoveis.toLocaleString('pt-BR')}</small></label>`).join('')+`</details>`;
    alternarCarUF=async(uf,ligar,{voar=true}={})=>{const fonte='car__'+uf;
     if(!ligar){if(UFSEL===uf)selecionarUF(null,{voar:false});setTimeout(atualizarCarSel);[fonte,fonte+'-o','carr__'+uf].forEach(x=>map.getLayer(x)&&map.removeLayer(x));[fonte,'carr__'+uf].forEach(x=>map.getSource(x)&&map.removeSource(x));delete CARUF[uf];filtroCob();reindex();return}
