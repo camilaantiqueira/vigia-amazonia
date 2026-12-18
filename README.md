@@ -46,4 +46,6 @@ Sugestões, correções ou dados errados no mapa: **contato@vigia-amazonia.org**
 
 ## Licença
 
-Código sob a licença MIT (veja `LICENSE`). Os dados pertencem às suas fontes (INPE, Funai, MMA/CNUC, SFB/CNFP, Ibama, SICAR, IBGE, EOX/Copernicus e outras) e seguem as licenças delas.
+Código: © 2026 Vigia Amazônia, **todos os direitos reservados** (veja `LICENSE`). O repositório é público para que qualquer pessoa possa ler o código e conferir como o mapa é feito, mas copiar, modificar ou reutilizar o código precisa de autorização: escreva para contato@vigia-amazonia.org.
+
+Os dados pertencem às suas fontes (INPE, Funai, MMA/CNUC, SFB/CNFP, Ibama, SICAR, IBGE, EOX/Copernicus e outras) e seguem as licenças delas.
