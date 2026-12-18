@@ -16,22 +16,6 @@ Situação de cada camada. Os detalhes do processamento estão em [METODOLOGIA.m
 | Limites de estados e municípios | IBGE, API de malhas | GeoJSON | manual | Pronto |
 | Mapas de fundo | Sentinel-2 cloudless 2023 (EOX) e OpenStreetMap | quadradinhos de mapa (WMTS) | — | Pronto |
 
-## A fazer
-
-| Camada | Fonte | Acesso |
-| --- | --- | --- |
-| Focos de calor (segunda fonte, para conferência) | NASA FIRMS | API com chave gratuita |
-| Alertas de desmatamento | INPE, DETER (TerraBrasilis) | WFS / download |
-| Embargos do ICMBio, assentamentos do Incra, SIGEF | Pamgia (mesma pasta dos embargos) | ArcGIS REST |
-| Glebas, assentamentos, territórios quilombolas | Incra, acervo fundiário | shapefile |
-| Alertas não oficiais | Global Forest Watch (GLAD, RADD) | API |
-| Alertas de radar | Copernicus (Sentinel-1) via Earth Engine | Earth Engine |
-| Limite oficial da Amazônia Legal | IBGE | shapefile → `pipelines/common/dados/amazonia_legal.geojson` (hoje o recorte usa um retângulo) |
-
-## Conferido
-
-- **Fuso horário do INPE:** UTC. O arquivo diário do INPE chama a coluna de data de `data_hora_gmt`, e o pipeline trata os dois tipos de arquivo como UTC.
-- **INPE a partir do Google Cloud (`us-central1`):** o robô do fogo baixa os arquivos normalmente a cada 30 min.
 
 ## Licenças e créditos
 
