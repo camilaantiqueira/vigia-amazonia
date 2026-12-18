@@ -33,6 +33,22 @@ Situação de cada camada. Os detalhes do processamento estão em [METODOLOGIA.m
 - **Fuso horário do INPE:** UTC. O arquivo diário do INPE chama a coluna de data de `data_hora_gmt`, e o pipeline trata os dois tipos de arquivo como UTC.
 - **INPE a partir do Google Cloud (`us-central1`):** o robô do fogo baixa os arquivos normalmente a cada 30 min.
 
-## Pontos a confirmar
+## Licenças e créditos
 
-- Licença e forma de citação de cada fonte, para exibir no site. Exemplo: o mosaico Sentinel-2 cloudless 2023 da EOX tem licença própria, que pede atribuição.
+Conferido em 18/12/2026. O site cita cada fonte no rodapé do painel e mostra o crédito do mapa de fundo sempre à vista, no canto do mapa.
+
+| Fonte | Licença ou condição de uso | Como o site cita |
+| --- | --- | --- |
+| INPE, Programa Queimadas | dados abertos do governo federal (Plano de Dados Abertos do INPE); uso livre com citação | "Programa Queimadas/INPE", no rodapé |
+| MMA, CNUC | Creative Commons Atribuição, no portal dados.mma.gov.br | "MMA/CNUC", no rodapé |
+| SFB, CNFP | Creative Commons Attribution, no portal dados.florestal.gov.br | "SFB/CNFP", no rodapé |
+| Funai | sem licença explícita no GeoServer; dado público, usado com citação | "Funai", no rodapé |
+| SICAR | sem licença explícita; o CAR é público por lei (Código Florestal), usado com citação | "SICAR", no rodapé |
+| Ibama, Pamgia | sem licença explícita no serviço; dado público, usado com citação e sem dados pessoais | "Ibama", no rodapé |
+| IBGE | uso livre, com crédito ao IBGE | "IBGE", no rodapé |
+| Sentinel-2 cloudless 2023 (EOX) | CC BY-NC-SA 4.0: uso não comercial, com o crédito exato da EOX, visível junto do mapa | "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2023)", sempre à vista no mapa |
+| OpenStreetMap | ODbL, com crédito visível | "© OpenStreetMap contributors", à vista quando o mapa de ruas está ligado |
+
+**Atenção:** a licença da EOX é **não comercial**. Se o projeto passar a ter fins comerciais (venda de serviço, anúncios), é preciso uma licença comercial da EOX ou outro mapa de fundo.
+
+Para Funai, SICAR e Ibama, que não publicam uma licença explícita, vale manter a citação da fonte e, se o projeto crescer, pedir confirmação por escrito a cada órgão.
