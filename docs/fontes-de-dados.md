@@ -1,26 +1,38 @@
 # Fontes de dados
 
-Situação de cada camada. Atualize esta tabela quando uma camada sair do exemplo e passar a usar dado real.
+Situação de cada camada. Os detalhes do processamento estão em [METODOLOGIA.md](METODOLOGIA.md).
 
-| Camada | Fonte | Acesso | Frequência | Situação |
+## No mapa
+
+| Camada | Fonte | Acesso | Atualização no site | Situação |
 | --- | --- | --- | --- | --- |
-| Focos de calor | INPE, Programa Queimadas | CSV a cada 10 min em dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/ | 30 min | Pipeline pronto (`pipelines/fogo`) |
-| Focos de calor | NASA FIRMS | API com chave gratuita | 30 min | A fazer |
-| Alertas de desmatamento | INPE, DETER (TerraBrasilis) | WFS / download | Diária | A fazer |
-| Áreas embargadas | Ibama, plataforma Pamgia (`01_Publicacoes_Bases/adm_embargos_ibama_a`, ArcGIS REST) | GeoJSON paginado (2.000 por pedido), só no recorte; **sem nome, CPF/CNPJ, nome do imóvel nem textos livres** | Diária no Ibama; semanal aqui | Pronto. Cruzado com CAR (informativo) e incêndios (fogo em área embargada grave = prioridade máxima) |
-| Embargos do ICMBio, assentamentos do Incra, SIGEF, áreas não destinadas | Pamgia (mesma pasta) | ArcGIS REST | Variável | A fazer |
-| Alertas não oficiais | Global Forest Watch (GLAD, RADD) | API | Semanal | A fazer |
-| Terras indígenas | Funai | GeoServer (SHAPE-ZIP) | Mensal | Pipeline pronto (`pipelines/territorios`) |
-| Unidades de conservação | MMA, CNUC | Shapefile (versão 2025_08; a de 2026_03 só está no SharePoint) | Mensal | Pipeline pronto |
-| Florestas públicas (destinadas e não destinadas) | SFB, CNFP | Shapefile no portal mapas.florestal.gov.br (CNFP 2025_2) | Mensal | Pipeline pronto; confirmar a coluna que indica "não destinada" |
-| Glebas, assentamentos, quilombos | Incra, acervo fundiário | Shapefile | Mensal | A fazer |
-| Incêndios (focos agrupados) | Calculado a partir do INPE | Grade de 375 m, gravidade 0–100 (ativo agora, extensão, crescimento), etiqueta NOVO, contexto TI/UC/floresta/CAR | A cada 30 min, junto com os focos | Pronto (`pipelines/incendios`) |
-| Imóveis rurais | SICAR | GeoServer público (WFS `sicar:sicar_imoveis_<uf>`), GeoJSON paginado, sem captcha. Estados inteiros em `CAR_UFS` ou municípios em `CAR_MUNICIPIOS`. **Publicado por estado**: `territorios/car/<UF>.pmtiles` (mapa), `<UF>_indice.json` (busca e painel), `<UF>.gpkg` (incêndios), `estados.json` e `cobertura.geojson` | Semanal | Pronto; no mapa, a pessoa escolhe o estado |
-| Fundo de satélite e alertas de radar | Copernicus (Sentinel-2 e Sentinel-1) via Earth Engine | Earth Engine | Semanal / diária | A fazer |
-| Limite da Amazônia Legal | IBGE | Shapefile → `pipelines/common/dados/amazonia_legal.geojson` | Raramente | A baixar |
+| Focos de calor | INPE, Programa Queimadas | CSV a cada 10 min em dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/ (e arquivos diários, para o histórico de 7 dias) | a cada 30 min, na nuvem | Pronto (`pipelines/fogo`) |
+| Incêndios (focos agrupados) | calculado a partir do INPE | grade de 375 m, gravidade 0–100, etiqueta NOVO, contexto de terra, contagens de 48 h, 3 e 7 dias | a cada 30 min, junto com os focos | Pronto (`pipelines/incendios`) |
+| Terras indígenas | Funai | GeoServer (WFS) | manual; a data aparece no mapa | Pronto (`pipelines/territorios`) |
+| Unidades de conservação | MMA, CNUC | shapefile (versão 2025_08) | manual | Pronto |
+| Florestas públicas (destinadas, não destinadas, propriedade não identificada) | SFB, CNFP | shapefile no portal mapas.florestal.gov.br (CNFP 2025_2); tipo A, B e C | manual | Pronto |
+| Áreas embargadas | Ibama, plataforma Pamgia (`01_Publicacoes_Bases/adm_embargos_ibama_a`, ArcGIS REST) | GeoJSON paginado (2.000 por pedido), só no recorte; **sem nome, CPF/CNPJ, nome do imóvel nem textos livres** | manual | Pronto. Cruzado com o CAR (informativo) e com os incêndios (fogo grave em área embargada = prioridade máxima) |
+| Imóveis rurais (CAR) | SICAR | GeoServer público (WFS `sicar:sicar_imoveis_<uf>`), GeoJSON paginado. Publicado por estado: `car/<UF>.pmtiles` (mapa), `car/<UF>_risco.geojson` (mancha), `car/blocos/<UF>/` (incêndios), `car/busca/<UF>/<município>.json` (busca), `estados.json` e `cobertura.geojson` | manual | Pronto em AC, AM, AP, MA, PA, RO, RR e TO; faltam os outros estados do Nordeste |
+| Limites de estados e municípios | IBGE, API de malhas | GeoJSON | manual | Pronto |
+| Mapas de fundo | Sentinel-2 cloudless 2023 (EOX) e OpenStreetMap | quadradinhos de mapa (WMTS) | — | Pronto |
+
+## A fazer
+
+| Camada | Fonte | Acesso |
+| --- | --- | --- |
+| Focos de calor (segunda fonte, para conferência) | NASA FIRMS | API com chave gratuita |
+| Alertas de desmatamento | INPE, DETER (TerraBrasilis) | WFS / download |
+| Embargos do ICMBio, assentamentos do Incra, SIGEF | Pamgia (mesma pasta dos embargos) | ArcGIS REST |
+| Glebas, assentamentos, territórios quilombolas | Incra, acervo fundiário | shapefile |
+| Alertas não oficiais | Global Forest Watch (GLAD, RADD) | API |
+| Alertas de radar | Copernicus (Sentinel-1) via Earth Engine | Earth Engine |
+| Limite oficial da Amazônia Legal | IBGE | shapefile → `pipelines/common/dados/amazonia_legal.geojson` (hoje o recorte usa um retângulo) |
+
+## Conferido
+
+- **Fuso horário do INPE:** UTC. O arquivo diário do INPE chama a coluna de data de `data_hora_gmt`, e o pipeline trata os dois tipos de arquivo como UTC.
+- **INPE a partir do Google Cloud (`us-central1`):** o robô do fogo baixa os arquivos normalmente a cada 30 min.
 
 ## Pontos a confirmar
 
-- Fuso horário do nome dos arquivos de 10 min do INPE e da coluna `data` (o pipeline assume UTC).
-- Se os servidores do governo respondem bem a partir da região `us-central1` do Google Cloud.
-- Licença e forma de citação de cada fonte, para exibir no site.
+- Licença e forma de citação de cada fonte, para exibir no site. Exemplo: o mosaico Sentinel-2 cloudless 2023 da EOX tem licença própria, que pede atribuição.
