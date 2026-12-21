@@ -7,6 +7,7 @@ Usa o GDAL que já vem com o pyogrio (driver PMTiles), sem instalar nada a mais.
 """
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -17,7 +18,9 @@ def gerar_pmtiles(gdf, camada: str, zoom_min: int, zoom_max: int, opcoes: dict |
     import pyogrio
 
     g = gdf.to_crs("EPSG:4326")
-    with tempfile.TemporaryDirectory() as pasta:
+    # o GDAL monta o PMTiles num banco temporário que, num estado grande, passa de vários GB.
+    # PMTILES_TMP aponta para uma pasta num disco com espaço (o padrão é a pasta temporária do sistema)
+    with tempfile.TemporaryDirectory(dir=os.environ.get("PMTILES_TMP") or None) as pasta:
         caminho = Path(pasta) / f"{camada}.pmtiles"
         pyogrio.write_dataframe(
             g, caminho, driver="PMTiles", layer=camada,
