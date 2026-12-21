@@ -4,7 +4,7 @@ Mapa público e aberto que reúne, num só lugar, focos de calor, incêndios, im
 
 **Site:** https://vigia-amazonia.org
 
-> Projeto em construção. Todas as camadas usam dados públicos oficiais. O CAR ainda está sendo carregado estado por estado.
+> Projeto em construção. Todas as camadas usam dados públicos oficiais. O CAR está carregado em todos os estados do Norte e do Nordeste.
 
 ## O que o mapa mostra
 

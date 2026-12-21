@@ -12,10 +12,9 @@ Situação de cada camada. Os detalhes do processamento estão em [METODOLOGIA.m
 | Unidades de conservação | MMA, CNUC | shapefile (versão 2025_08) | manual | Pronto |
 | Florestas públicas (destinadas, não destinadas, propriedade não identificada) | SFB, CNFP | shapefile no portal mapas.florestal.gov.br (CNFP 2025_2); tipo A, B e C | manual | Pronto |
 | Áreas embargadas | Ibama, plataforma Pamgia (`01_Publicacoes_Bases/adm_embargos_ibama_a`, ArcGIS REST) | GeoJSON paginado (2.000 por pedido), só no recorte; **sem nome, CPF/CNPJ, nome do imóvel nem textos livres** | manual | Pronto. Cruzado com o CAR (informativo) e com os incêndios (fogo grave em área embargada = prioridade máxima) |
-| Imóveis rurais (CAR) | SICAR | GeoServer público (WFS `sicar:sicar_imoveis_<uf>`), GeoJSON paginado. Publicado por estado: `car/<UF>.pmtiles` (mapa), `car/<UF>_risco.geojson` (mancha), `car/blocos/<UF>/` (incêndios), `car/busca/<UF>/<município>.json` (busca), `estados.json` e `cobertura.geojson` | manual | Pronto em AC, AM, AP, MA, PA, RO, RR e TO; faltam os outros estados do Nordeste |
+| Imóveis rurais (CAR) | SICAR | GeoServer público (WFS `sicar:sicar_imoveis_<uf>`), GeoJSON paginado. Publicado por estado: `car/<UF>.pmtiles` (mapa), `car/<UF>_risco.geojson` (mancha), `car/blocos/<UF>/` (incêndios), `car/busca/<UF>/<município>.json` (busca), `estados.json` e `cobertura.geojson` | manual | Pronto nos 16 estados do Norte e do Nordeste (cerca de 4,4 milhões de imóveis) |
 | Limites de estados e municípios | IBGE, API de malhas | GeoJSON | manual | Pronto |
 | Mapas de fundo | Sentinel-2 cloudless 2023 (EOX) e OpenStreetMap | quadradinhos de mapa (WMTS) | — | Pronto |
-
 
 ## Licenças e créditos
 
