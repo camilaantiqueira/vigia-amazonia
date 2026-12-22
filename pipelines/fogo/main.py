@@ -9,7 +9,7 @@ A cada execução (agendada a cada 30 minutos):
   2. baixa só os arquivos novos das últimas 48 horas;
   3. mantém os focos dentro da área de recorte (variável RECORTE; veja common/limites.py);
   4. junta, remove duplicados e descarta o que tiver mais de 48 horas;
-  5. publica fogo/focos_48h.geojson, fogo/status.json e fogo/estado.json;
+  5. publica fogo/focos_48h.geojson, fogo/situacao.json e fogo/estado.json;
   6. guarda uma semana de focos, compacta, em fogo/historico_7d.json (só para as
      contagens de 3 e 7 dias; o site não baixa este arquivo);
   7. agrupa os focos em incêndios com nota de gravidade (veja incendios/main.py).
@@ -34,7 +34,10 @@ URL_DIARIO = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/dia
 JANELA = timedelta(hours=48)
 MAX_ARQUIVOS_POR_EXECUCAO = 300  # 48 h = 288 arquivos de 10 min
 CHAVE_GEOJSON = "fogo/focos_48h.geojson"
-CHAVE_STATUS = "fogo/status.json"
+# fogo/status.json ficou travado no R2 em 22/12/2026 (qualquer gravação ou exclusão dava
+# InternalError do lado da Cloudflare). O resumo passou para um arquivo novo; o site lê
+# situacao.json e, se não achar, o status.json antigo.
+CHAVE_STATUS = "fogo/situacao.json"
 CHAVE_ESTADO = "fogo/estado.json"
 CHAVE_HISTORICO = "fogo/historico_7d.json"
 JANELA_HISTORICO = timedelta(days=7)
@@ -236,7 +239,10 @@ def executar(agora: datetime | None = None) -> dict:
         "arquivos_com_falha": len(falhas),
         "recorte": descricao_recorte(),
     }
-    arm.gravar_json(CHAVE_STATUS, status, cache_segundos=60)
+    try:  # o resumo é só informativo: se não gravar, os incêndios ainda são calculados
+        arm.gravar_json(CHAVE_STATUS, status, cache_segundos=60)
+    except Exception as e:
+        log.error("não consegui gravar %s (%s); seguindo para os incêndios", CHAVE_STATUS, e)
     log.info("Publicado: %s", status)
     # agrupa os focos em incêndios; um erro aqui não invalida os focos já publicados
     try:

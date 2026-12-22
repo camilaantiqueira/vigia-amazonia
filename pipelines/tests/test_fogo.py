@@ -92,3 +92,40 @@ def test_completar_historico_nao_marca_completo_se_um_dia_falhar():
     def baixar(url):
         raise OSError("fora do ar")
     assert completar_historico(h, AGORA, baixar)["desde"] == h["desde"]
+
+
+def test_executar_segue_para_os_incendios_se_o_resumo_nao_gravar(tmp_path, monkeypatch):
+    """Em 22/12/2026 o fogo/status.json travou no R2 e derrubava a rodada inteira."""
+    from datetime import datetime, timezone
+
+    import fogo.main as f
+    from common.armazenamento import Armazenamento
+
+    monkeypatch.setenv("SAIDA_LOCAL", str(tmp_path))
+    gravou = []
+    original = Armazenamento.gravar
+
+    def gravar(self, chave, dados, tipo, cache_segundos=300):
+        if chave == f.CHAVE_STATUS:
+            raise RuntimeError("InternalError")
+        gravou.append(chave)
+        return original(self, chave, dados, tipo, cache_segundos)
+
+    monkeypatch.setattr(Armazenamento, "gravar", gravar)
+
+    class Resp:
+        text = ""
+        def raise_for_status(self): pass
+
+    class Sessao:
+        def get(self, *a, **k): return Resp()
+
+    monkeypatch.setattr(f, "_sessao", lambda: Sessao())
+    chamou = []
+    import incendios.main as inc
+    monkeypatch.setattr(inc, "executar", lambda arm, agora: chamou.append(1) or {"incendios": 0})
+
+    status = f.executar(datetime(2026, 12, 22, 3, 0, tzinfo=timezone.utc))
+    assert f.CHAVE_STATUS == "fogo/situacao.json"
+    assert "fogo/focos_48h.geojson" in gravou and "fogo/estado.json" in gravou
+    assert chamou == [1] and status["incendios"] == {"incendios": 0}

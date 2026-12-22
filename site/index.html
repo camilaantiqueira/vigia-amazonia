@@ -693,7 +693,7 @@ const DADOS=(()=>{const q=new URLSearchParams(location.search).get('dados'),loca
 const LOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 if(location.protocol.startsWith('http')){
  const base=DADOS+'fogo/';
- Promise.all([fetch(base+'focos_48h.geojson').then(r=>r.ok?r.json():null),fetch(base+'status.json').then(r=>r.ok?r.json():null).catch(()=>null)])
+ Promise.all([fetch(base+'focos_48h.geojson').then(r=>r.ok?r.json():null),fetch(base+'situacao.json').then(r=>r.ok?r.json():fetch(base+'status.json').then(r=>r.ok?r.json():null)).catch(()=>null)])
   .then(([gj,st])=>{if(gj)usarFocosReais(gj,st)}).catch(()=>{});
  const bi=DADOS+'incendios/';
  Promise.all([fetch(bi+'incendios.geojson').then(r=>r.ok?r.json():null).catch(()=>null),fetch(bi+'por_imovel.json').then(r=>r.ok?r.json():null).catch(()=>null)])
