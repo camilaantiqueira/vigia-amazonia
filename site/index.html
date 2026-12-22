@@ -443,7 +443,7 @@ function card(lnglat,feats,completa){const seen=new Set(),items=feats.filter(f=>
  $('#card').querySelector('header').onclick=e=>{if(!e.target.closest('#cx')&&CEL.matches)$('#card').classList.toggle('grande')};
  $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Link copiado')}catch{toast('Não foi possível copiar')}}}
 let mk=null;
-map.on('click',e=>{
+map.on('click',e=>{PERTO++;
  // clique num grupo de incêndios: aproxima até o grupo se separar
  const grupo=st.get('inc')&&map.getLayer('inc-k')?map.queryRenderedFeatures(e.point,{layers:['inc-k']}):[];
  if(grupo.length){const g=grupo[0];Promise.resolve(map.getSource('inc-pt').getClusterExpansionZoom(g.properties.cluster_id))
@@ -490,8 +490,9 @@ function noAnel(p,a){let d=false;for(let i=0,j=a.length-1;i<a.length;j=i++){cons
 // "Município (UF) · Estado" do ponto clicado: município pelos contornos do IBGE já na tela; de longe, só o estado
 // de longe, os contornos dos municípios não carregam: o botão aproxima até o ponto e reabre a ficha
 const ZOOM_PERTO=6;
-function verDePerto(ll){const p={lng:ll.lng,lat:ll.lat};map.flyTo({center:[p.lng,p.lat],zoom:8,duration:1200});
- map.once('moveend',()=>map.once('idle',()=>{const pt=map.project(p);
+let PERTO=0;// muda a cada clique no mapa: se a pessoa clicar em outro lugar no meio do voo, a ficha antiga não reabre
+function verDePerto(ll){const p={lng:ll.lng,lat:ll.lat},n=++PERTO;map.flyTo({center:[p.lng,p.lat],zoom:8,duration:1200});
+ map.once('moveend',()=>map.once('idle',()=>{if(n!==PERTO||!$('#card').classList.contains('open'))return;const pt=map.project(p);
   const fs=map.queryRenderedFeatures([[pt.x-6,pt.y-6],[pt.x+6,pt.y+6]],{layers:idsAtivos()});
   mk&&mk.remove();mk=new maplibregl.Marker({color:'#14532d'}).setLngLat(p).addTo(map);card(p,fs);completarFicha(p,fs)}))}
 function localDoPonto(ll){let mun=null;
