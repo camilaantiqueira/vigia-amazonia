@@ -109,7 +109,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 .menu .opc{display:flex;align-items:center;gap:10px;padding:7px 10px;border-top:1px solid var(--line);cursor:pointer;font-size:14px}
 .menu .opc input{margin:0;flex:none}.menu .opc span{flex:1}.menu .opc small{color:var(--muted)}
 .uf-rotulo{font:800 15px/1 var(--sans,inherit);color:#fff;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 0 4px #000,0 0 10px #000;pointer-events:none;white-space:nowrap}
-.flag.novo{background:#e8452c}.flag.max{background:#7f1d1d}.flag.deslig{background:#3f3f46;font-weight:500}
+.flag.novo{background:#e8452c}.flag.max{background:#7f1d1d}.local{font-size:14px;color:var(--fg,#e8ecee);margin-top:2px}.flag.deslig{background:#3f3f46;font-weight:500}
 .lyr .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
 .grp{margin:10px 0 2px;font-size:13px;color:var(--muted);font-weight:600}
 .menu.grupo{margin-bottom:8px;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 11%,transparent)}
@@ -314,7 +314,7 @@ function adicionar(l,fonte,camadaFonte,idBase){const vis=st.get(l.id)?'visible':
   else{map.addLayer({id:l.id,type:'fill',source:fonte,...sl,layout:{visibility:vis},paint:{'fill-color':l.cor,'fill-opacity':l.id==='radar'||l.id==='deter'?.75:.22}});map.addLayer({id:l.id+'-o',type:'line',source:fonte,...sl,layout:{visibility:vis},paint:{'line-color':l.cor,'line-width':l.id==='radar'||l.id==='deter'?2:1.5}})}
   // cópia invisível, ligada só por um instante no clique, para a ficha mostrar o que existe no ponto
   // mesmo com a camada desligada (só polígonos: terras, embargos, CAR e incêndios)
-  if(['emb','car','inc'].includes(l.kind)||(!l.kind&&l.id!=='radar'&&l.id!=='deter')){const Q=(l.kind==='inc'?'inc':I)+'-q';
+  if(['fill','emb','car','inc'].includes(l.kind)&&l.id!=='radar'&&l.id!=='deter'){const Q=(l.kind==='inc'?'inc':I)+'-q';
    if(!map.getLayer(Q))map.addLayer({id:Q,type:'fill',source:fonte,...sl,...(l.kind==='car'?{minzoom:ZOOM_CAR}:{}),layout:{visibility:'none'},paint:{'fill-color':'#000','fill-opacity':0}})}
   if(l.id==='uc'){map.setPaintProperty('uc','fill-opacity',['match',['get','regime'],'Permite imóvel privado',.06,.25]);map.setPaintProperty('uc-o','line-opacity',['match',['get','regime'],'Permite imóvel privado',.5,1])}
   if(l.id==='fp'){map.setPaintProperty('fp','fill-color',fpMatch('cor'));map.setPaintProperty('fp','fill-opacity',fpMatch('op'));
@@ -364,7 +364,7 @@ map.on('load',()=>{carregado=true;
  ordenar();});
 // troca a camada de GeoJSON (arquivo inteiro) por PMTiles (só os blocos da área visível)
 function usarPmtiles(id,url){const aplicar=()=>{
-  [id,id+'-o'].forEach(x=>map.getLayer(x)&&map.removeLayer(x));map.getSource(id)&&map.removeSource(id);
+  [id,id+'-o',id+'-c',id+'-q'].forEach(x=>map.getLayer(x)&&map.removeLayer(x));map.getSource(id)&&map.removeSource(id);
   map.addSource(id,{type:'vector',url:'pmtiles://'+url});adicionar(LY.find(l=>l.id===id),id,id);ordenar()};
  if(carregado)aplicar();else map.once('load',aplicar)}
 
@@ -436,7 +436,7 @@ function card(lnglat,feats,completa){const seen=new Set(),items=feats.filter(f=>
   const max=p.prioridade_maxima===true||p.prioridade_maxima==='true'||(fogo&&fogo[0]>=50&&p.risco>=40);
   const flag=(f.layer.id.endsWith('-q')?' <span class="flag deslig">camada desligada</span>':'')+(p.registro&&p.registro.startsWith('Ainda')?' <span class="flag">sem registro oficial</span>':'')+(p.novo===true||p.novo==='true'?' <span class="flag novo">NOVO</span>':'')+(max?' <span class="flag max">PRIORIDADE MÁXIMA</span>':'');
   return `<div class="item" style="border-color:${cor}"><h4>${esc(p.tipo)}${flag}</h4><dl>${Object.entries(p).filter(([k,v])=>!OCULTOS.has(k)&&!k.startsWith('_')&&v!==''&&v!=null&&!(k.startsWith('imoveis_car')&&semCAR(p))).map(([k,v])=>`<div><dt>${esc(k==='area_ha'&&l.id==='inc'?'Área com fogo detectado':LBL[k]||k)}</dt><dd>${esc(valor(k,v,p))}</dd></div>`).join('')}</dl>${l.id==='inc'?avisosIncendio(p)+`<button class="btn ver-inc" data-inc="${esc(p.id)}" style="margin-top:10px;width:100%">Ver este incêndio no mapa</button>`:''}</div>`}).join(''):`<p class="note">${idsFantasma().length&&!completa?'Procurando dados neste ponto…':'Nenhum dado neste ponto.'}</p>`;
- $('#card').innerHTML=`<header><span class="puxa" aria-hidden="true"></span><div><h3>${items.length?items.length+' registro'+(items.length>1?'s':'')+' neste ponto':'Ponto selecionado'}</h3><div class="xy">${lat}, ${lng}</div></div><button class="btn" id="cx" aria-label="Fechar">✕</button></header>${body}<div class="links"><a href="https://browser.dataspace.copernicus.eu/?zoom=13&lat=${lat}&lng=${lng}&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&fromTime=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}T00%3A00%3A00.000Z&toTime=${new Date().toISOString().slice(0,10)}T23%3A59%3A59.999Z" target="_blank" rel="noopener">Ver imagem mais recente no Copernicus Browser ↗</a><button class="btn" id="cp">Copiar link deste ponto</button></div><p class="note">Sobreposição e alertas automáticos são indícios para verificação.</p>`;
+ $('#card').innerHTML=`<header><span class="puxa" aria-hidden="true"></span><div><h3>${items.length?items.length+' registro'+(items.length>1?'s':'')+' neste ponto':'Ponto selecionado'}</h3>${localDoPonto(lnglat)}<div class="xy">${lat}, ${lng}</div></div><button class="btn" id="cx" aria-label="Fechar">✕</button></header>${body}<div class="links"><a href="https://browser.dataspace.copernicus.eu/?zoom=13&lat=${lat}&lng=${lng}&themeId=DEFAULT-THEME&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&fromTime=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}T00%3A00%3A00.000Z&toTime=${new Date().toISOString().slice(0,10)}T23%3A59%3A59.999Z" target="_blank" rel="noopener">Ver imagem mais recente no Copernicus Browser ↗</a><button class="btn" id="cp">Copiar link deste ponto</button></div><p class="note">Sobreposição e alertas automáticos são indícios para verificação.</p>`;
  $('#card').querySelectorAll('.ver-inc').forEach(b=>b.onclick=()=>verIncendio(b.dataset.inc));
  $('#card').classList.remove('grande');$('#card').classList.add('open');$('#cx').onclick=()=>{$('#card').classList.remove('open','grande');mk&&mk.remove()};
  $('#card').querySelector('header').onclick=e=>{if(!e.target.closest('#cx')&&CEL.matches)$('#card').classList.toggle('grande')};
@@ -486,6 +486,12 @@ function listaCar(uf,mun){const e=ESTCAR[uf]||{},chave=e.busca?uf+'/'+mun:uf;
 // sugestões da busca: no máximo 15, as que começam com o texto primeiro, com o tipo e o estado
 const TIPO_NOME={ti:'Terra indígena',uc:'Unidade de conservação',fp:'Floresta pública',car:'Imóvel do CAR',mun:'Município'};
 function noAnel(p,a){let d=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const[xi,yi]=a[i],[xj,yj]=a[j];if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi)d=!d}return d}
+// "Município (UF) · Estado" do ponto clicado: município pelos contornos do IBGE já na tela; de longe, só o estado
+function localDoPonto(ll){let mun=null;
+ try{if(map.getLayer('mun-q'))mun=map.queryRenderedFeatures(map.project(ll),{layers:['mun-q']})[0]}catch(e){}
+ const uf=String(mun&&mun.properties.uf||ufDoPonto([ll.lng,ll.lat])||'').toUpperCase(),est=UFNOME[uf]||'';
+ const t=mun?`${mun.properties.nome} (${uf})${est?' · '+est:''}`:est;
+ return t?`<div class="local">${esc(t)}</div>`:''}
 function ufDoPonto(p){if(!ESTADOS)return'';for(const f of ESTADOS.features){const g=f.geometry,ps=g.type==='Polygon'?[g.coordinates]:g.coordinates;
  if(ps.some(pol=>noAnel(p,pol[0])&&!pol.slice(1).some(b=>noAnel(p,b))))return String(f.properties.uf||'').toUpperCase()}return''}
 let SUG=[],SUGI=-1,ESCOLHA=null;
@@ -585,6 +591,7 @@ function visRotuloUF(){if(rotuloEl)rotuloEl.style.display=map.getZoom()>=ZOOM_CI
 map.on('zoom',visRotuloUF);
 function camadasMunicipios(bt,abs){if(map.getSource('mun'))return;
  map.addSource('mun',{type:'vector',url:'pmtiles://'+abs(bt+'municipios.pmtiles')});
+ map.addLayer({id:'mun-q',type:'fill',source:'mun','source-layer':'municipios',paint:{'fill-color':'#000','fill-opacity':0}});
  map.addLayer({id:'mun-linha',type:'line',source:'mun','source-layer':'municipios',minzoom:ZOOM_MUN-.5,paint:{'line-color':'#ffffff','line-opacity':['interpolate',['linear'],['zoom'],ZOOM_MUN-.5,0,ZOOM_MUN+.5,.28],'line-width':['interpolate',['linear'],['zoom'],ZOOM_MUN,.5,12,1]}});
  map.addSource('mun-pt',{type:'geojson',data:bt+'municipios_rotulos.geojson'});
  map.addLayer({id:'mun-nome',type:'symbol',source:'mun-pt',minzoom:ZOOM_CIDADES,layout:{'text-field':['get','nome'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],ZOOM_CIDADES,11,12,14],'text-padding':4},paint:{...TXT_HALO,'text-opacity':['interpolate',['linear'],['zoom'],ZOOM_CIDADES,0,ZOOM_CIDADES+.4,.95]}});
