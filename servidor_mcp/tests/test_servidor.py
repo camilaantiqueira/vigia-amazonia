@@ -34,7 +34,10 @@ def arquivos(monkeypatch):
             incendio("Bom Jesus (PI)", "ativo", 30),
             incendio("", "ativo", 20),
         ]},
-        dados.STATUS: {"atualizado_em": agora_menos(12)},
+        dados.STATUS: {"atualizado_em": agora_menos(12), "incendios": 100, "ativos_6h": 30, "novos_6h": 20,"graves": 10, "prioridade_maxima": 5},
+        dados.PROTEGIDAS: {"janelas": {"48h": {"ti": 1, "uc": 2, "fp": 3},
+                                       "3d": {"ti": 4, "uc": 5, "fp": 6},
+                                       "7d": {"ti": 7, "uc": 8, "fp": 9}}},
         dados.MUNICIPIOS: {"features": [{"properties": {"nome": n, "uf": u}} for n, u in [
             ("Altamira", "PA"), ("São Félix do Xingu", "PA"), ("Bom Jesus", "PI"), ("Bom Jesus", "RN"), ("Marabá", "PA")]]},
     }
@@ -43,11 +46,11 @@ def arquivos(monkeypatch):
     return conteudo
 
 
-def chamar(**argumentos):
+def chamar(ferramenta="incendios_ativos", **argumentos):
     """Chama a ferramenta como um assistente faria, passando pelo protocolo MCP."""
     async def _():
         async with Client(mcp) as cliente:
-            return await cliente.call_tool("incendios_ativos", argumentos)
+            return await cliente.call_tool(ferramenta, argumentos)
     return asyncio.run(_())
 
 
@@ -55,8 +58,10 @@ def test_assistente_encontra_a_ferramenta():
     async def _():
         async with Client(mcp) as cliente:
             return (await cliente.list_tools()).tools
-    [f] = asyncio.run(_())
-    assert f.name == "incendios_ativos" and f.annotations.read_only_hint
+    ferramentas = {f.name: f for f in asyncio.run(_())}
+    assert set(ferramentas) == {"incendios_ativos", "resumo_da_situacao"}
+    assert all(f.annotations.read_only_hint for f in ferramentas.values())
+    f = ferramentas["incendios_ativos"]
     assert set(f.input_schema["properties"]) == {"municipio", "uf", "incluir_recentes", "gravidade_minima", "limite"}
 
 
@@ -94,6 +99,13 @@ def test_estado_regiao_e_filtros():
     um = chamar(limite=1).structured_content
     assert um["encontrados"] == 4 and len(um["incendios"]) == 1
     assert chamar(uf="SP").is_error and chamar(limite=500).is_error
+
+def test_resumo_da_situacao():
+    r = chamar("resumo_da_situacao").structured_content
+    assert r["total_incendios"] == 100 and r["novos"] == 20
+    assert r["terras"]["incendios_ultimas_48h"]["terra_indigena"] == 1
+    assert r["terras"]["incendios_ultimos_7_dias"]["floresta_nao_destinada"] == 9
+    assert not chamar("resumo_da_situacao").is_error
 
 
 def test_avisa_quando_os_dados_estao_atrasados(arquivos):

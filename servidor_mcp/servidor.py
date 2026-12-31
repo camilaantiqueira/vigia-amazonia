@@ -23,8 +23,8 @@ import dados
 
 UF = Literal["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
 
-AVISO = ("Dados automáticos de satélite cruzados com bases públicas. São indícios para verificação: não provam crime, "
-         "causa nem autoria. O satélite não vê através de nuvens, então ausência de detecção não garante ausência de fogo.")
+AVISO = ("Dados automáticos de satélite cruzados com bases públicas. As sobreposições são indícios para verificação."
+         "O satélite não vê através de nuvens, então ausência de detecção não garante ausência de fogo.")
 
 mcp = MCPServer(
     "Vigia Amazônia",
@@ -69,6 +69,27 @@ class Resposta(BaseModel):
     dados_atrasados: bool
     aviso: str
 
+class Terras(BaseModel):
+    terra_indigena: int
+    unidade_de_conservacao: int = Field(description="Só as de domínio público, que não permitem imóvel privado.")
+    floresta_nao_destinada: int
+
+class ContagemTerras(BaseModel):
+    incendios_ultimas_48h: Terras
+    incendios_ultimos_3_dias: Terras
+    incendios_ultimos_7_dias: Terras
+
+
+class Resumo(BaseModel):
+    total_incendios: int = Field(description="Incêndios das últimas 48 horas na área do mapa: Norte, Nordeste e arredores.")
+    ativos: int = Field(description="Vistos por satélite nas últimas 6 horas.")
+    novos: int = Field(description="Primeira detecção nas últimas 6 horas.")
+    graves: int = Field(description="Gravidade 50 ou mais.")
+    prioridade_maxima: int = Field(description="Graves E dentro de terra pública protegida ou de área embargada pelo Ibama.")
+    terras: ContagemTerras = Field(description="Incêndios por tipo de terra. Não some os tipos: um incêndio pode estar em mais de um.")
+    dados_atualizados_em: str = Field(description="Horário em UTC. Brasília é UTC-3.")
+    aviso: str
+
 
 @mcp.tool(
     title="Incêndios ativos",
@@ -104,6 +125,46 @@ def incendios_ativos(
         dados_atualizados_em=status["atualizado_em"],
         minutos_desde_a_atualizacao=minutos,
         dados_atrasados=minutos > dados.ATRASO_MAX_MIN,
+        aviso=AVISO,
+    )
+
+def montar_terras(janela: dict) -> Terras:
+    return Terras(
+        terra_indigena=janela["ti"],
+        unidade_de_conservacao=janela["uc"],
+        floresta_nao_destinada=janela["fp"],
+    )
+
+
+@mcp.tool(
+    title="Resumo incêndios",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True),
+)
+def resumo_da_situacao() -> Resumo:
+    """Resume a situação dos incêndios na área inteira do mapa (Norte, Nordeste e arredores), só com quantidades.
+
+    Use para perguntas como "como está a situação hoje?" ou "quantos incêndios em terras indígenas esta semana?".
+    Os totais são das últimas 48 horas. Por tipo de terra, há também 3 e 7 dias.
+    Não separa por município nem por estado: para um lugar específico, ou para ver quais são os incêndios, use incendios_ativos."""
+    
+    try:
+        status = dados.ler(dados.STATUS)
+        janelas = dados.ler(dados.PROTEGIDAS)["janelas"]
+    except (requests.RequestException, ValueError) as e:
+        raise ToolError("Não consegui ler os dados do Vigia Amazônia agora. Tente de novo em alguns minutos.") from e
+
+    return Resumo(
+        total_incendios=status["incendios"],
+        ativos=status["ativos_6h"],
+        novos=status["novos_6h"],
+        graves=status["graves"],
+        prioridade_maxima=status["prioridade_maxima"],
+        terras=ContagemTerras(
+            incendios_ultimas_48h=montar_terras(janelas["48h"]),
+            incendios_ultimos_3_dias=montar_terras(janelas["3d"]),
+            incendios_ultimos_7_dias=montar_terras(janelas["7d"]),
+        ),
+        dados_atualizados_em=status["atualizado_em"],
         aviso=AVISO,
     )
 

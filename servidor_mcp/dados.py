@@ -19,8 +19,9 @@ URL_MAPA = "https://vigia-amazonia.org/"
 INCENDIOS = "incendios/incendios.geojson"
 STATUS = "incendios/status.json"
 MUNICIPIOS = "territorios/municipios_rotulos.geojson"
+PROTEGIDAS = "incendios/terras_protegidas.json"
 
-VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400}  # por quanto tempo reaproveitar o arquivo
+VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400, PROTEGIDAS: 300}  # por quanto tempo reaproveitar o arquivo
 ATRASO_MAX_MIN = 180  # o robô roda a cada 30 min; mais de 3 h sem atualizar é sinal de problema
 
 
