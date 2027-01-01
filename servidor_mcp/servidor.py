@@ -23,7 +23,7 @@ import dados
 
 UF = Literal["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
 
-AVISO = ("Dados automáticos de satélite cruzados com bases públicas. As sobreposições são indícios para verificação."
+AVISO = ("Dados automáticos de satélite cruzados com bases públicas. As sobreposições são indícios para verificação. "
          "O satélite não vê através de nuvens, então ausência de detecção não garante ausência de fogo.")
 
 mcp = MCPServer(
@@ -166,6 +166,40 @@ def resumo_da_situacao() -> Resumo:
         ),
         dados_atualizados_em=status["atualizado_em"],
         aviso=AVISO,
+    )
+
+class Ponto(BaseModel):
+    terras_indigenas: list[str]
+    unidades_de_conservacao: list[str]
+    bases_atualizadas_em: str = Field(description="Quando o Vigia atualizou a cópia das bases, em UTC. Os limites na fonte podem ser mais antigos.")
+    aviso: str
+
+
+@mcp.tool(
+    title="O que existe neste ponto",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True),
+)
+def o_que_existe_no_ponto(
+    latitude: Annotated[float, Field(ge=-18.5, le=5.3, description="Em graus decimais. Ao sul do Equador é negativa: -3.2.")],
+    longitude: Annotated[float, Field(ge=-74, le=-34.7, description="Em graus decimais, sempre negativa no Brasil: -52.2.")],
+) -> Ponto:
+    """Diz em que terra indígena ou unidade de conservação fica um ponto do mapa.
+
+    Use com uma coordenada dada pela pessoa ou por outra ferramenta. Nunca invente a coordenada a partir do nome de um lugar.
+    Não diz se há fogo: para isso, use incendios_ativos.
+    Listas vazias querem dizer só que o ponto não está nessas duas camadas, e não que a terra é privada ou sem proteção."""
+    try:
+        indigenas = dados.terras_no_ponto(dados.ler(dados.TERRAS_INDIGENAS), latitude, longitude)
+        unidades = dados.terras_no_ponto(dados.ler(dados.UNIDADES), latitude, longitude)
+        status = dados.ler(dados.STATUS_TERRAS)
+    except (requests.RequestException, ValueError) as e:
+        raise ToolError("Não consegui ler os dados do Vigia Amazônia agora. Tente de novo em alguns minutos.") from e
+
+    return Ponto(
+        terras_indigenas=[t["nome"] for t in indigenas],
+        unidades_de_conservacao=[u["nome"] for u in unidades],
+        bases_atualizadas_em=status["atualizado_em"],
+        aviso="Consulta automática a bases públicas, com limites simplificados. Perto das bordas, confira na fonte oficial.",
     )
 
 

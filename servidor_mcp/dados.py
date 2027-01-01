@@ -13,6 +13,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 import requests
+from shapely.geometry import Point, shape
 
 URL_DADOS = "https://dados.vigia-amazonia.org/"
 URL_MAPA = "https://vigia-amazonia.org/"
@@ -20,8 +21,11 @@ INCENDIOS = "incendios/incendios.geojson"
 STATUS = "incendios/status.json"
 MUNICIPIOS = "territorios/municipios_rotulos.geojson"
 PROTEGIDAS = "incendios/terras_protegidas.json"
+TERRAS_INDIGENAS = "territorios/ti.geojson"
+UNIDADES = "territorios/uc.geojson"
+STATUS_TERRAS = "territorios/status.json"
 
-VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400, PROTEGIDAS: 300}  # por quanto tempo reaproveitar o arquivo
+VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400, PROTEGIDAS: 300, TERRAS_INDIGENAS: 86400, UNIDADES: 86400, STATUS_TERRAS: 86400}  # por quanto tempo reaproveitar o arquivo
 ATRASO_MAX_MIN = 180  # o robô roda a cada 30 min; mais de 3 h sem atualizar é sinal de problema
 
 
@@ -161,3 +165,9 @@ def idade_minutos(atualizado_em: str, agora: datetime | None = None) -> int:
     agora = agora or datetime.now(timezone.utc)
     quando = datetime.strptime(atualizado_em, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     return max(0, round((agora - quando).total_seconds() / 60))
+
+
+def terras_no_ponto(colecao: dict, latitude: float, longitude: float) -> list[dict]:
+    """Propriedades de cada terra da camada que contém o ponto."""
+    ponto = Point(longitude, latitude)
+    return [f["properties"] for f in colecao["features"] if shape(f["geometry"]).covers(ponto)]

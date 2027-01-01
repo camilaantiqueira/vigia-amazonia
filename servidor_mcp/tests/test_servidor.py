@@ -19,6 +19,8 @@ def incendio(municipio, fase, gravidade, onde="Situação da terra não verifica
                            "primeira_deteccao": "2026-12-29T16:00:00Z", "ultima_deteccao": "2026-12-30T14:00:00Z"}}
 
 
+QUADRADO = {"type": "Polygon", "coordinates": [[[-53, -4], [-51, -4], [-51, -2], [-53, -2], [-53, -4]]]}
+
 def agora_menos(minutos):
     return (datetime.now(timezone.utc) - timedelta(minutes=minutos)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -38,6 +40,9 @@ def arquivos(monkeypatch):
         dados.PROTEGIDAS: {"janelas": {"48h": {"ti": 1, "uc": 2, "fp": 3},
                                        "3d": {"ti": 4, "uc": 5, "fp": 6},
                                        "7d": {"ti": 7, "uc": 8, "fp": 9}}},
+        dados.TERRAS_INDIGENAS: {"features": [{"geometry": QUADRADO, "properties": {"nome": "TI Exemplo"}}]},
+        dados.UNIDADES: {"features": [{"geometry": QUADRADO, "properties": {"nome": "Parque Exemplo"}}]},
+        dados.STATUS_TERRAS: {"atualizado_em": "2026-12-21T03:54:16Z"},
         dados.MUNICIPIOS: {"features": [{"properties": {"nome": n, "uf": u}} for n, u in [
             ("Altamira", "PA"), ("São Félix do Xingu", "PA"), ("Bom Jesus", "PI"), ("Bom Jesus", "RN"), ("Marabá", "PA")]]},
     }
@@ -59,7 +64,7 @@ def test_assistente_encontra_a_ferramenta():
         async with Client(mcp) as cliente:
             return (await cliente.list_tools()).tools
     ferramentas = {f.name: f for f in asyncio.run(_())}
-    assert set(ferramentas) == {"incendios_ativos", "resumo_da_situacao"}
+    assert set(ferramentas) == {"incendios_ativos", "resumo_da_situacao", "o_que_existe_no_ponto"}
     assert all(f.annotations.read_only_hint for f in ferramentas.values())
     f = ferramentas["incendios_ativos"]
     assert set(f.input_schema["properties"]) == {"municipio", "uf", "incluir_recentes", "gravidade_minima", "limite"}
@@ -111,6 +116,22 @@ def test_resumo_da_situacao():
 def test_avisa_quando_os_dados_estao_atrasados(arquivos):
     arquivos[dados.STATUS]["atualizado_em"] = agora_menos(400)
     assert chamar().structured_content["dados_atrasados"]
+
+def test_terras_no_ponto():
+    quadrado = {"type": "Polygon", "coordinates": [[[-53, -4], [-51, -4], [-51, -2], [-53, -2], [-53, -4]]]}
+    camada = {"features": [{"geometry": quadrado, "properties": {"nome": "Exemplo"}}]}
+    assert dados.terras_no_ponto(camada, latitude=-3, longitude=-52) == [{"nome": "Exemplo"}]
+    assert dados.terras_no_ponto(camada, latitude=-10, longitude=-52) == []
+
+
+def test_o_que_existe_no_ponto():
+    r = chamar("o_que_existe_no_ponto", latitude=-3, longitude=-52).structured_content
+    assert r["terras_indigenas"] == ["TI Exemplo"]
+    assert r["unidades_de_conservacao"] == ["Parque Exemplo"]
+    assert r["bases_atualizadas_em"] == "2026-12-21T03:54:16Z"
+    fora = chamar("o_que_existe_no_ponto", latitude=-10, longitude=-52).structured_content
+    assert fora["terras_indigenas"] == []
+    assert chamar("o_que_existe_no_ponto", latitude=-25.4, longitude=-49.3).is_error
 
 
 def test_falha_na_internet(monkeypatch):
