@@ -171,6 +171,8 @@ def resumo_da_situacao() -> Resumo:
 class Ponto(BaseModel):
     terras_indigenas: list[str]
     unidades_de_conservacao: list[str]
+    florestas_publicas: list[str] = Field(description="Nome e destinação.")
+    embargos_ibama: list[str] = Field(description="Número do termo e data do embargo.")
     bases_atualizadas_em: str = Field(description="Quando o Vigia atualizou a cópia das bases, em UTC. Os limites na fonte podem ser mais antigos.")
     aviso: str
 
@@ -183,14 +185,17 @@ def o_que_existe_no_ponto(
     latitude: Annotated[float, Field(ge=-18.5, le=5.3, description="Em graus decimais. Ao sul do Equador é negativa: -3.2.")],
     longitude: Annotated[float, Field(ge=-74, le=-34.7, description="Em graus decimais, sempre negativa no Brasil: -52.2.")],
 ) -> Ponto:
-    """Diz em que terra indígena ou unidade de conservação fica um ponto do mapa.
+    """Diz se um ponto do mapa fica em terra indígena, unidade de conservação, floresta pública ou área embargada pelo Ibama.
 
     Use com uma coordenada dada pela pessoa ou por outra ferramenta. Nunca invente a coordenada a partir do nome de um lugar.
     Não diz se há fogo: para isso, use incendios_ativos.
-    Listas vazias querem dizer só que o ponto não está nessas duas camadas, e não que a terra é privada ou sem proteção."""
+    Listas vazias querem dizer só que o ponto não está nessas quatro camadas, e não que a terra é privada ou sem proteção.
+    Não consulta o CAR."""
     try:
         indigenas = dados.terras_no_ponto(dados.ler(dados.TERRAS_INDIGENAS), latitude, longitude)
         unidades = dados.terras_no_ponto(dados.ler(dados.UNIDADES), latitude, longitude)
+        florestas = dados.terras_no_ponto(dados.ler(dados.FLORESTAS), latitude, longitude)
+        embargos = dados.terras_no_ponto(dados.ler(dados.EMBARGOS), latitude, longitude)
         status = dados.ler(dados.STATUS_TERRAS)
     except (requests.RequestException, ValueError) as e:
         raise ToolError("Não consegui ler os dados do Vigia Amazônia agora. Tente de novo em alguns minutos.") from e
@@ -198,6 +203,8 @@ def o_que_existe_no_ponto(
     return Ponto(
         terras_indigenas=[t["nome"] for t in indigenas],
         unidades_de_conservacao=[u["nome"] for u in unidades],
+        florestas_publicas=[f"{f['nome'] or 'Sem nome'} ({f['destinacao']})" for f in florestas],
+        embargos_ibama=[f"Termo {e['termo']}, de {e['data_embargo']}" for e in embargos],
         bases_atualizadas_em=status["atualizado_em"],
         aviso="Consulta automática a bases públicas, com limites simplificados. Perto das bordas, confira na fonte oficial.",
     )

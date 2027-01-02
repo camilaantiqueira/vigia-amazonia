@@ -13,6 +13,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 import requests
+from shapely import STRtree
 from shapely.geometry import Point, shape
 
 URL_DADOS = "https://dados.vigia-amazonia.org/"
@@ -23,9 +24,12 @@ MUNICIPIOS = "territorios/municipios_rotulos.geojson"
 PROTEGIDAS = "incendios/terras_protegidas.json"
 TERRAS_INDIGENAS = "territorios/ti.geojson"
 UNIDADES = "territorios/uc.geojson"
+FLORESTAS = "territorios/florestas_publicas.geojson"
+EMBARGOS = "territorios/embargos.geojson" 
 STATUS_TERRAS = "territorios/status.json"
 
-VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400, PROTEGIDAS: 300, TERRAS_INDIGENAS: 86400, UNIDADES: 86400, STATUS_TERRAS: 86400}  # por quanto tempo reaproveitar o arquivo
+VALIDADE_S = {INCENDIOS: 300, STATUS: 300, MUNICIPIOS: 86400, PROTEGIDAS: 300, TERRAS_INDIGENAS: 86400, UNIDADES: 86400, STATUS_TERRAS: 86400, FLORESTAS: 86400, EMBARGOS: 86400}  # por quanto tempo reaproveitar o arquivo
+CAMADAS = {TERRAS_INDIGENAS, UNIDADES, FLORESTAS, EMBARGOS}  # arquivos com desenhos de terras, que ganham um índice
 ATRASO_MAX_MIN = 180  # o robô roda a cada 30 min; mais de 3 h sem atualizar é sinal de problema
 
 
@@ -56,6 +60,8 @@ def ler(chave: str) -> dict:
             return guardado[1]
         try:
             conteudo = _baixar(chave)
+            if chave in CAMADAS:
+                conteudo = preparar(conteudo)
         except (requests.RequestException, ValueError):
             if guardado:
                 return guardado[1]
@@ -167,7 +173,14 @@ def idade_minutos(atualizado_em: str, agora: datetime | None = None) -> int:
     return max(0, round((agora - quando).total_seconds() / 60))
 
 
-def terras_no_ponto(colecao: dict, latitude: float, longitude: float) -> list[dict]:
+def preparar(colecao: dict) -> tuple[STRtree, list[dict]]:
+    """Monta o índice espacial da camada e guarda as propriedades na mesma ordem."""
+    terras = colecao["features"]
+    return STRtree([shape(f["geometry"]) for f in terras]), [f["properties"] for f in terras]
+
+
+def terras_no_ponto(camada: tuple[STRtree, list[dict]], latitude: float, longitude: float) -> list[dict]:
     """Propriedades de cada terra da camada que contém o ponto."""
-    ponto = Point(longitude, latitude)
-    return [f["properties"] for f in colecao["features"] if shape(f["geometry"]).covers(ponto)]
+    indice, propriedades = camada
+    posicoes = indice.query(Point(longitude, latitude), predicate="intersects")
+    return [propriedades[i] for i in sorted(posicoes)]
